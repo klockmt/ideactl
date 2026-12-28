@@ -55,13 +55,13 @@ describe("BIOS", () => {
     expect(releases.map((release) => release.version)).toEqual(["QBCN30WW", "QBCN32WW"]);
   });
 
-  test("never says up to date when the installed version is not listed", () => {
+  test("never says up to date when the installed version is not listed", async () => {
     await expect(findNewerReleases(new FakeHttp(), "QBCN29WW")).rejects.toThrow(
       "Lenovo's server does not list QBCN29WW",
     );
   });
 
-  test("never says up to date when the server refuses one of the pages", () => {
+  test("never says up to date when the server refuses one of the pages", async () => {
     const http = lenovoServer().page(url("qbcn33ww"), "", 503);
     await expect(findNewerReleases(http, "QBCN29WW")).rejects.toThrow("answered 503 for QBCN33WW");
   });
