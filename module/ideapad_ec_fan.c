@@ -44,6 +44,7 @@
 #define EC_CMD_FAN	0x46
 #define EC_FAN_AUTOMATIC	0x84
 #define EC_CMD_MODE	0x59
+#define EC_MODE_FULL_SPEED	0x77	/* ignores the tachometer, until EC_MODE_NORMAL */
 #define EC_MODE_NORMAL	0x76
 
 /* The CPU's own temperature register, read as k10temp does. */
@@ -59,7 +60,7 @@
 struct ideapad_fan {
 	struct mutex lock;		/* everything below, and the commands */
 	struct fan_policy policy;
-	int sent;			/* rpm the controller holds, 0 is automatic */
+	int sent;			/* the last policy.speed the controller took */
 	bool closed;			/* going away: take no new speed */
 	struct delayed_work round;
 	struct device *hwmon;
@@ -214,6 +215,8 @@ static struct fan_sample take_sample(void)
 /* The policy never asks for less than FAN_MIN_RPM; checked again because 0 stops the fan. */
 static int send_speed(int rpm)
 {
+	if (rpm == FAN_FULL_SPEED)
+		return send(EC_CMD_MODE, EC_MODE_FULL_SPEED);
 	if (WARN_ON_ONCE(!rpm || !fan_policy_accepts(rpm)))
 		return -EINVAL;
 	return send(EC_CMD_FAN, rpm / 100);
@@ -226,13 +229,12 @@ static int give_back(void)
 
 	lockdep_assert_held(&fan.lock);
 	for (try = 0; try < GIVE_BACK_TRIES; try++) {
-		err = send(EC_CMD_FAN, EC_FAN_AUTOMATIC);
+		/* The first leaves a held speed, the second leaves full speed. */
+		err = send(EC_CMD_FAN, EC_FAN_AUTOMATIC) ?: send(EC_CMD_MODE, EC_MODE_NORMAL);
 		if (!err)
 			break;
 		msleep(100);
 	}
-	if (err)
-		err = send(EC_CMD_MODE, EC_MODE_NORMAL);
 	if (err) {
 		pr_err("the fan did not go back to automatic: %d\n", err);
 		return err;
@@ -249,7 +251,11 @@ static int apply_policy(void)
 
 	lockdep_assert_held(&fan.lock);
 	set_clock_percent(fan.policy.clock_percent);
-	if (fan.policy.speed != fan.sent)
+	if (fan.policy.speed == fan.sent)
+		return 0;
+	if (fan.sent == FAN_FULL_SPEED)
+		err = send(EC_CMD_MODE, EC_MODE_NORMAL);
+	if (!err)
 		err = send_speed(fan.policy.speed);
 	if (!err)
 		fan.sent = fan.policy.speed;

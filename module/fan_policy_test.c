@@ -172,9 +172,9 @@ static void a_hundred_degrees_means_full_speed_whatever_the_choice(void)
 	struct fan_policy p = holding(2200, HEAT_SLOWS_CPU);
 
 	run(&p, 1, 100);
-	EXPECT(p.emergency && p.speed == FAN_MAX_RPM);
+	EXPECT(p.emergency && p.speed == FAN_FULL_SPEED);
 	run(&p, 60, 80);
-	EXPECT(p.emergency && p.speed == FAN_MAX_RPM);
+	EXPECT(p.emergency && p.speed == FAN_FULL_SPEED);
 	run(&p, 60, 79);
 	EXPECT(!p.emergency && p.speed == 2200);
 }
@@ -188,7 +188,7 @@ static void losing_the_sensor_means_full_speed(void)
 	fan_policy_step(&p, &blind);
 	EXPECT(p.speed == 2200);
 	fan_policy_step(&p, &blind);
-	EXPECT(p.emergency && p.speed == FAN_MAX_RPM);
+	EXPECT(p.emergency && p.speed == FAN_FULL_SPEED);
 	run(&p, 60, 50);
 	EXPECT(!p.emergency && p.speed == 2200);
 }
@@ -203,7 +203,46 @@ static void a_fan_that_does_not_turn_means_full_speed(void)
 		fan_policy_step(&p, &stopped);
 	EXPECT(p.speed == 2200);
 	fan_policy_step(&p, &stopped);
-	EXPECT(p.emergency && p.speed == FAN_MAX_RPM);
+	EXPECT(p.emergency && p.speed == FAN_FULL_SPEED);
+}
+
+/*
+ * The controller's loop for a held speed, as read in its firmware: one step of
+ * power at a time, by a reading that says 7000 rpm for a fan that barely turns.
+ */
+static int controller_power(int power, int speed, int real_rpm)
+{
+	int reading = real_rpm && real_rpm < 308 ? 7000 : real_rpm;
+
+	if (speed == FAN_FULL_SPEED)
+		return 255;
+	if (reading > speed)
+		return fan_most(power - 1, 0);
+	return reading < speed ? fan_least(power + 1, 255) : power;
+}
+
+static void a_fan_that_barely_turns_gets_full_power(void)
+{
+	struct fan_policy p = holding(2200, HEAT_RAISES_FAN);
+	struct fan_sample barely = { .sensor_ok = true, .celsius = 50, .rpm = 0 };
+	int second, power = 40;
+
+	for (second = 0; second < 60; second++) {
+		fan_policy_step(&p, &barely);
+		power = controller_power(power, p.speed, 200);
+	}
+	EXPECT(power == 255);
+}
+
+static void after_the_emergency_the_speed_is_a_real_one_again(void)
+{
+	struct fan_policy p = holding(3000, HEAT_RAISES_FAN);
+
+	run(&p, 1, 100);
+	run(&p, 1, 79);
+	EXPECT(!p.emergency && p.speed <= FAN_MAX_RPM && fan_policy_accepts(p.speed));
+	run(&p, 60, 79);
+	EXPECT(p.speed == 3000);
 }
 
 static void release_frees_the_cpu_and_keeps_the_answer(void)
@@ -230,7 +269,9 @@ int main(void)
 	a_hundred_degrees_means_full_speed_whatever_the_choice();
 	losing_the_sensor_means_full_speed();
 	a_fan_that_does_not_turn_means_full_speed();
+	a_fan_that_barely_turns_gets_full_power();
+	after_the_emergency_the_speed_is_a_real_one_again();
 	release_frees_the_cpu_and_keeps_the_answer();
-	printf("fan policy: %s\n", failures ? "FAILED" : "13 tests passed");
+	printf("fan policy: %s\n", failures ? "FAILED" : "15 tests passed");
 	return failures ? 1 : 0;
 }

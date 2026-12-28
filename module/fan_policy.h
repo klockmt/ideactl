@@ -11,6 +11,11 @@
 
 #define FAN_MIN_RPM		2200	/* the slowest speed of the automatic tables */
 #define FAN_MAX_RPM		4500	/* the fastest speed measured */
+/*
+ * Not a speed: all the power, whatever the tachometer says. The controller reads
+ * a fan that barely turns as 7000 rpm, so asking it for 4500 would cut the power.
+ */
+#define FAN_FULL_SPEED		10000
 
 #define HOT_CELSIUS		85
 #define COOL_CELSIUS		80	/* below it, undo what the heat caused */
@@ -40,7 +45,7 @@ struct fan_sample {
 struct fan_policy {
 	enum heat_response response;
 	int target;		/* what the user chose in rpm, 0 is automatic */
-	int speed;		/* what to ask from the fan, 0 is automatic */
+	int speed;		/* what to ask from the fan: rpm, 0 or FAN_FULL_SPEED */
 	int clock_percent;	/* of the CPU's highest clock */
 	bool hot;
 	bool emergency;
@@ -126,9 +131,12 @@ static inline void fan_policy_step(struct fan_policy *p, const struct fan_sample
 		p->hot = now->celsius >= HOT_CELSIUS ||
 			 (p->hot && now->celsius >= COOL_CELSIUS);
 
-	if (p->emergency)
-		p->speed = FAN_MAX_RPM;
-	else if (now->sensor_ok)
+	if (p->emergency) {
+		p->speed = FAN_FULL_SPEED;
+		return;
+	}
+	p->speed = fan_least(p->speed, FAN_MAX_RPM);
+	if (now->sensor_ok)
 		fan_policy_react(p, now->celsius);
 }
 
