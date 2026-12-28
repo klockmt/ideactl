@@ -53,8 +53,9 @@ quits. `DRY_RUN=1 ideactl` shows the command behind each change instead of runni
 
 ## Good to know
 
-- **No fan speed selector.** On the tested model the firmware offers only automatic and dust
-  cleaning, and no safe way to set a speed is known.
+- **No fan speed selector yet.** The tested model accepts a speed through its embedded controller, but
+  then stops reacting to the temperature. Doing it safely takes a kernel module that watches it, planned
+  for 0.2.0 as an optional package.
 - **Dust cleaning** takes a minute, starts only with the CPU below 70 °C and stops at 85 °C. The fan
   goes back to automatic at the end, also if you close the panel.
 - **BIOS updates are not installed.** Lenovo publishes a Windows program only. An update may also
