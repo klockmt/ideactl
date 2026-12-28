@@ -58,6 +58,14 @@ async function endOf(child: ReturnType<FakeLaptop["start"]>): Promise<[number, s
 }
 
 describe("ideactl-fan rpm", () => {
+  test("shows a nearly stopped fan as stopped, not as 7000 rpm", async () => {
+    await laptop.write("sys/kernel/debug/ec/ec0/io", new Uint8Array([9, 9, 9, 9, 9, 9, 70, 9]));
+    const reader = laptop.start("rpm").stdout.getReader();
+    const { value } = await reader.read();
+    expect(new TextDecoder().decode(value)).toBe("0\n");
+    await reader.cancel();
+  });
+
   test("prints the speed and ends when nobody reads it", async () => {
     const child = laptop.start("rpm");
     const reader = child.stdout.getReader();

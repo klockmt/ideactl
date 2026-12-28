@@ -13,6 +13,8 @@ readonly AUTOMATIC=0 CLEANING=2
 # What fan_mode reads back in automatic.
 readonly AUTOMATIC_STATE=133
 readonly MAX_START_CELSIUS=70 MAX_CELSIUS=85
+# What the controller reports, in hundreds of rpm, for any speed below 308 rpm.
+readonly NEARLY_STOPPED=70
 
 # Tests run as a normal user on a fake tree. Root takes no setting from its caller.
 root=
@@ -41,6 +43,7 @@ print_rpm() {
     local hundreds
     hundreds=$(dd if="$EC_RAM" bs=1 skip=6 count=1 status=none | od -An -tu1)
     [[ -n $hundreds ]] || fail "the embedded controller did not answer"
+    ((hundreds != NEARLY_STOPPED)) || hundreds=0
     echo $((hundreds * 100))
 }
 
