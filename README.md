@@ -76,6 +76,8 @@ quits. `DRY_RUN=1 ideactl` shows the command behind each change instead of runni
   4500 rpm and stays after you close the panel, until a suspend or a reboot. You choose what happens
   from 85 °C on: raise the fan (the default), or keep it and slow the CPU cores. At 100 °C, or if the
   temperature or the fan cannot be read, the fan goes to full speed in any case.
+- **Back on automatic, the fan slows down gently.** From 4500 rpm it takes more than a minute. The
+  controller does that by itself.
 - **Slowing the CPU does not slow the integrated graphics**, so in a game it may not be enough.
 - **The speed shown** comes from the fan's own sensor and is right within about 100 rpm.
 - **Dust cleaning** takes a minute, starts only with the CPU below 70 °C and stops at 85 °C. The fan
