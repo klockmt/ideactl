@@ -1,0 +1,105 @@
+#!/bin/bash
+# The only part of ideactl that runs as root, through pkexec. It takes one word and no other input
+# that reaches the hardware:
+#   ideactl-fan rpm    print the fan speed every second until nobody reads it
+#   ideactl-fan clean  spin the fan to blow dust out for a minute, then back to automatic
+# Under "clean", the line "cancel" on the input ends it early. DRY_RUN=1 only tells what it would do.
+set -euo pipefail
+export PATH=/usr/bin
+
+# The addresses below were checked on this machine type only.
+readonly TESTED_PRODUCT=83MM
+readonly AUTOMATIC=0 CLEANING=2
+# What fan_mode reads back in automatic.
+readonly AUTOMATIC_STATE=133
+readonly MAX_START_CELSIUS=70 MAX_CELSIUS=85
+
+# Tests run as a normal user on a fake tree. Root takes no setting from its caller.
+root=
+clean_seconds=60
+if [[ $EUID -ne 0 ]]; then
+    root=${IDEACTL_FAKE_ROOT:-}
+    clean_seconds=${IDEACTL_CLEAN_SECONDS:-60}
+fi
+readonly EC_RAM=$root/sys/kernel/debug/ec/ec0/io
+readonly FAN_MODE=$root/sys/bus/platform/devices/VPC2004:00/fan_mode
+
+fail() {
+    echo "ideactl-fan: $1" >&2
+    exit 1
+}
+
+check_machine() {
+    local product
+    product=$(<"$root/sys/class/dmi/id/product_name")
+    [[ $product == "$TESTED_PRODUCT" ]] || fail "not tested on $product, only on $TESTED_PRODUCT"
+}
+
+# Reads one byte and no other: the first bytes of the EC's RAM are a mailbox the kernel is using.
+print_rpm() {
+    [[ -e $EC_RAM ]] || modprobe ec_sys || fail "cannot load the ec_sys module"
+    local hundreds
+    hundreds=$(dd if="$EC_RAM" bs=1 skip=6 count=1 status=none | od -An -tu1)
+    [[ -n $hundreds ]] || fail "the embedded controller did not answer"
+    echo $((hundreds * 100))
+}
+
+follow_rpm() {
+    trap '' PIPE
+    # Ends when the app closes the pipe and echo fails.
+    while print_rpm; do sleep 1; done
+}
+
+cpu_celsius() {
+    local name
+    for name in "$root"/sys/class/hwmon/hwmon*/name; do
+        [[ $(<"$name") == k10temp ]] || continue
+        echo $(($(<"${name%/name}/temp1_input") / 1000))
+        return
+    done
+    fail "no CPU temperature, so cleaning is not safe"
+}
+
+restore_automatic() {
+    echo "$AUTOMATIC" >"$FAN_MODE"
+    [[ -n $root || $(<"$FAN_MODE") -eq $AUTOMATIC_STATE ]] || fail "the fan did not go back to automatic"
+}
+
+# Waits a second. Fails when the app asked to stop. A closed input is not a request to stop.
+wait_second() {
+    local word status=0
+    IFS= read -r -t 1 word || status=$?
+    [[ $status -ne 0 || $word != cancel ]] || return 1
+    [[ $status -gt 128 ]] || sleep 1
+}
+
+clean_dust() {
+    local celsius left
+    celsius=$(cpu_celsius)
+    ((celsius < MAX_START_CELSIUS)) || fail "the CPU is at $celsius °C, wait until it is below $MAX_START_CELSIUS °C"
+    if [[ ${DRY_RUN:-} == 1 ]]; then
+        echo "DRY_RUN: would write $CLEANING to $FAN_MODE for $clean_seconds s, then $AUTOMATIC"
+        return
+    fi
+    exec 9>"${root:-/run}/ideactl-fan.lock"
+    flock -n 9 || fail "already cleaning"
+    # Closing the app or its terminal must not leave the fan in cleaning mode.
+    trap '' HUP INT PIPE
+    trap 'exit 1' TERM
+    trap restore_automatic EXIT
+    echo "$CLEANING" >"$FAN_MODE"
+    for ((left = clean_seconds; left > 0; left--)); do
+        echo "$left" 2>/dev/null || true
+        wait_second || return 0
+        celsius=$(cpu_celsius)
+        ((celsius < MAX_CELSIUS)) || fail "stopped: the CPU reached $celsius °C"
+    done
+}
+
+[[ $# -eq 1 ]] || fail "usage: ideactl-fan rpm|clean"
+check_machine
+case $1 in
+rpm) follow_rpm ;;
+clean) clean_dust ;;
+*) fail "usage: ideactl-fan rpm|clean" ;;
+esac
