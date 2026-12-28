@@ -1,7 +1,7 @@
 import type { Battery } from "./hardware/battery";
 import type { BiosCheck } from "./hardware/bios";
 import type { Disk } from "./hardware/disk";
-import type { FanSource } from "./hardware/fan";
+import type { FanControl, FanSource } from "./hardware/fan";
 import type { CapacityRecord } from "./hardware/history";
 import type { Machine } from "./hardware/machine";
 import type { PowerState } from "./hardware/power";
@@ -20,6 +20,8 @@ export interface AppState {
   readonly disks: Reading<readonly Disk[]> | null;
   readonly fanSource: FanSource | null;
   readonly fanSpeed: number | null;
+  /** Null without the kernel module. */
+  readonly fanControl: FanControl | null;
   readonly canClean: boolean;
   /** Seconds left of a cleaning, or null when none is running. */
   readonly cleaningLeft: number | null;
@@ -37,6 +39,7 @@ export const EMPTY_STATE: AppState = {
   disks: null,
   fanSource: null,
   fanSpeed: null,
+  fanControl: null,
   canClean: false,
   cleaningLeft: null,
   bios: null,

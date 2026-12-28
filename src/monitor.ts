@@ -1,7 +1,14 @@
 import { findBattery, readBattery, type Battery } from "./hardware/battery";
 import { checkBiosDaily } from "./hardware/bios";
 import { readDisks } from "./hardware/disk";
-import { canCleanFan, findFanSource, followFanSpeed, type FanSource } from "./hardware/fan";
+import {
+  canCleanFan,
+  findFanModule,
+  findFanSource,
+  followFanSpeed,
+  readFanControl,
+  type FanSource,
+} from "./hardware/fan";
 import { recordCapacity } from "./hardware/history";
 import { readMachine } from "./hardware/machine";
 import { PowerMeter } from "./hardware/power";
@@ -22,6 +29,7 @@ export class Monitor {
   private readonly meter: PowerMeter;
   private sensors: SensorPaths | null = null;
   private fanSource: FanSource | null = null;
+  private fanModule: string | null = null;
   private batteryPath: string | null = null;
   private fanStream: LineStream | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -64,7 +72,7 @@ export class Monitor {
     if (this.busy) return;
     this.busy = true;
     try {
-      await Promise.all([this.publishPerformance(), this.publishKernelFanSpeed()]);
+      await Promise.all([this.publishPerformance(), this.publishKernelFan()]);
       this.ticks += 1;
       if (this.ticks % TICKS_PER_BATTERY_READ === 0) await this.refreshBattery();
     } finally {
@@ -112,6 +120,7 @@ export class Monitor {
   }
 
   private async startFan(product: string): Promise<void> {
+    this.fanModule = await findFanModule(this.ports.files);
     const fanSource = await findFanSource(this.ports.files, product);
     this.fanSource = fanSource;
     this.publish({ fanSource, canClean: await canCleanFan(this.ports.files, product) });
@@ -123,8 +132,13 @@ export class Monitor {
     this.publish({ fanSource: { kind: "none", reason }, fanSpeed: null });
   }
 
-  private async publishKernelFanSpeed(): Promise<void> {
-    if (this.fanSource?.kind !== "kernel") return;
-    this.publish({ fanSpeed: await readNumber(this.ports.files, this.fanSource.path) });
+  private async publishKernelFan(): Promise<void> {
+    const { files } = this.ports;
+    if (this.fanSource?.kind === "kernel") {
+      this.publish({ fanSpeed: await readNumber(files, this.fanSource.path) });
+    }
+    if (this.fanModule !== null) {
+      this.publish({ fanControl: await readFanControl(files, this.fanModule) });
+    }
   }
 }

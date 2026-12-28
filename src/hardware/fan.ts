@@ -1,3 +1,4 @@
+import { applyChange } from "../system/change";
 import type { FileStore, LineStream, Ports } from "../system/ports";
 import { TESTED_PRODUCT } from "./machine";
 import { findHwmon, readNumber } from "./sensors";
@@ -26,6 +27,58 @@ export async function findFanSource(files: FileStore, product: string): Promise<
 /** Cleaning writes to the embedded controller, so it stays on the machine it was checked on. */
 export async function canCleanFan(files: FileStore, product: string): Promise<boolean> {
   return product === TESTED_PRODUCT && (await files.exists(FAN_HELPER));
+}
+
+/** What to do when the CPU gets hot while a speed is held. */
+export type HeatResponse = "fan" | "cpu";
+
+/** The speed selector, which only the kernel module of ideactl-fan-dkms offers. */
+export interface FanControl {
+  /** The speed held in rpm, or 0 for automatic. */
+  readonly target: number;
+  readonly minimum: number;
+  readonly maximum: number;
+  readonly heatResponse: HeatResponse;
+  readonly heatState: "normal" | "hot" | "emergency";
+}
+
+/** The module's directory, or null without it. */
+export async function findFanModule(files: FileStore): Promise<string | null> {
+  return (await findHwmon(files)).get("ideapad_ec_fan") ?? null;
+}
+
+export async function readFanControl(
+  files: FileStore,
+  directory: string,
+): Promise<FanControl | null> {
+  const [target, minimum, maximum, response, state] = await Promise.all([
+    readNumber(files, `${directory}/fan1_target`),
+    readNumber(files, `${directory}/fan1_min`),
+    readNumber(files, `${directory}/fan1_max`),
+    files.readText(`${directory}/heat_response`),
+    files.readText(`${directory}/heat_state`),
+  ]);
+  if (target === null || minimum === null || maximum === null) return null;
+  const heatState = state?.trim();
+  return {
+    target,
+    minimum,
+    maximum,
+    heatResponse: response?.trim() === "cpu" ? "cpu" : "fan",
+    heatState: heatState === "hot" || heatState === "emergency" ? heatState : "normal",
+  };
+}
+
+/** Holds a speed, also after the panel closes. 0 gives the fan back to the automatic control. */
+export function holdFanSpeed(ports: Ports, rpm: number): Promise<string> {
+  const command = ["pkexec", FAN_HELPER, "target", String(rpm)];
+  return applyChange(ports, command, rpm === 0 ? "Fan on automatic" : `Fan held at ${rpm} rpm`);
+}
+
+export function setHeatResponse(ports: Ports, response: HeatResponse): Promise<string> {
+  const command = ["pkexec", FAN_HELPER, "heat", response];
+  const success = response === "fan" ? "Heat raises the fan" : "Heat slows the CPU";
+  return applyChange(ports, command, success);
 }
 
 /** Reports the speed every second until the stream is closed. */

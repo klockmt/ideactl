@@ -1,5 +1,6 @@
 import { capacityPercent, type Battery } from "../hardware/battery";
 import type { Disk } from "../hardware/disk";
+import type { FanControl } from "../hardware/fan";
 import { batteryProblems, diskProblems, type Problems } from "../hardware/health";
 import type { PowerState } from "../hardware/power";
 import type { AppState } from "../state";
@@ -98,15 +99,28 @@ function verdict(label: string, problems: Problems, number: string): Line {
 }
 
 export function fanLines(state: AppState): readonly Line[] {
-  const { fanSource, fanSpeed, canClean, cleaningLeft } = state;
+  const { fanSource, fanSpeed, fanControl, canClean } = state;
   if (fanSource === null) return [LOADING];
   const speed = fanSpeed === null ? "reading…" : `${fanSpeed} rpm`;
-  const mode = cleaningLeft === null ? "automatic" : `cleaning, ${cleaningLeft} s left`;
   return [
     fanSource.kind === "none" ? line(fanSource.reason, "muted") : field("Speed", speed),
-    // Without the helper nothing here knows or changes the mode.
-    ...(canClean ? [field("Mode", mode)] : []),
+    // Without the helper or the module nothing here knows or changes the mode.
+    ...(canClean || fanControl !== null ? [field("Mode", fanMode(state))] : []),
+    ...(fanControl === null ? [] : heatLines(fanControl)),
   ];
+}
+
+function fanMode({ cleaningLeft, fanControl }: AppState): string {
+  if (cleaningLeft !== null) return `cleaning, ${cleaningLeft} s left`;
+  const target = fanControl?.target ?? 0;
+  return target === 0 ? "automatic" : `held at ${target} rpm`;
+}
+
+function heatLines({ heatState, heatResponse }: FanControl): readonly Line[] {
+  if (heatState === "normal") return [];
+  if (heatState === "emergency") return [field("Heat", "emergency, full speed", "attention")];
+  const reaction = heatResponse === "fan" ? "hot, raising the fan" : "hot, slowing the CPU";
+  return [field("Heat", reaction, "attention")];
 }
 
 function firmwareSummary({ machine, bios }: AppState): readonly Line[] {

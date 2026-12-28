@@ -1,6 +1,7 @@
 import { setChargeMode } from "../hardware/battery";
 import { supportPage, type BiosRelease } from "../hardware/bios";
 import type { Disk } from "../hardware/disk";
+import { holdFanSpeed, setHeatResponse, type FanControl, type HeatResponse } from "../hardware/fan";
 import type { CapacityRecord } from "../hardware/history";
 import { switchProfile } from "../hardware/tuned";
 import type { AppState } from "../state";
@@ -27,6 +28,19 @@ const CHARGE_MODE_LABELS: Readonly<Record<string, string>> = {
   Fast: "Fast: charges quicker",
   "Long Life": "Long Life: stops before full, best when always plugged in",
 };
+
+const FAN_SPEEDS: readonly number[] = [2200, 2500, 3000, 3500, 4000, 4500];
+
+const HEAT_CHOICES: readonly (readonly [HeatResponse, string])[] = [
+  ["fan", "When hot: raise the fan"],
+  ["cpu", "When hot: slow the CPU"],
+];
+
+const HELD_SPEED_NOTES: readonly Line[] = [
+  line(""),
+  line("A held speed stays after this panel closes, until a suspend or a reboot.", "muted"),
+  line("Hot is 85 °C. At 100 °C the fan goes to full speed in any case.", "muted"),
+];
 
 export type Action =
   | { readonly kind: "run"; readonly run: (ports: Ports) => Promise<string> }
@@ -130,12 +144,34 @@ function diskLines(disk: Disk): readonly Line[] {
 }
 
 function fanDetail(state: AppState): Detail {
+  const { fanControl, canClean } = state;
   const clean: Option = {
     label: "Clean the dust for 1 minute",
     active: null,
     action: { kind: "clean" },
   };
-  return { lines: fanLines(state), options: state.canClean ? [clean] : [] };
+  return {
+    lines: [...fanLines(state), ...(fanControl === null ? [] : HELD_SPEED_NOTES)],
+    options: [
+      ...(fanControl === null ? [] : [...speedOptions(fanControl), ...heatOptions(fanControl)]),
+      ...(canClean ? [clean] : []),
+    ],
+  };
+}
+
+function speedOptions({ target, minimum, maximum }: FanControl): readonly Option[] {
+  const offered = FAN_SPEEDS.filter((rpm) => rpm >= minimum && rpm <= maximum);
+  return [0, ...offered].map((rpm) =>
+    runs(rpm === 0 ? "Automatic" : `${rpm} rpm`, rpm === target, (ports) =>
+      holdFanSpeed(ports, rpm),
+    ),
+  );
+}
+
+function heatOptions({ heatResponse }: FanControl): readonly Option[] {
+  return HEAT_CHOICES.map(([response, label]) =>
+    runs(label, response === heatResponse, (ports) => setHeatResponse(ports, response)),
+  );
 }
 
 function firmwareDetail({ machine, bios }: AppState): Detail {

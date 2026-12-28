@@ -2,8 +2,12 @@ import { describe, expect, test } from "bun:test";
 import {
   canCleanFan,
   FAN_HELPER,
+  findFanModule,
   findFanSource,
   followFanSpeed,
+  holdFanSpeed,
+  readFanControl,
+  setHeatResponse,
   startCleaning,
 } from "../src/hardware/fan";
 import { FakeFiles, fakePorts } from "./fakes";
@@ -42,6 +46,47 @@ describe("fan speed", () => {
     followFanSpeed(ports, (rpm) => speeds.push(rpm));
     ["2100", "", "error", "0"].forEach((line) => ports.commands.streams[0]?.emit(line));
     expect(speeds).toEqual([2100, 0]);
+  });
+});
+
+describe("fan control", () => {
+  const MODULE = "/sys/class/hwmon/hwmon9";
+  const files = () =>
+    new FakeFiles()
+      .put(`${MODULE}/name`, "ideapad_ec_fan\n")
+      .put(`${MODULE}/fan1_target`, "3500\n")
+      .put(`${MODULE}/fan1_min`, "2200\n")
+      .put(`${MODULE}/fan1_max`, "4500\n")
+      .put(`${MODULE}/heat_response`, "cpu\n")
+      .put(`${MODULE}/heat_state`, "hot\n");
+
+  test("reads the kernel module, and is missing without it", async () => {
+    expect(await findFanModule(new FakeFiles())).toBeNull();
+    expect(await findFanModule(files())).toBe(MODULE);
+    expect(await readFanControl(files(), MODULE)).toEqual({
+      target: 3500,
+      minimum: 2200,
+      maximum: 4500,
+      heatResponse: "cpu",
+      heatState: "hot",
+    });
+  });
+
+  test("disappears when the module is unloaded", async () => {
+    expect(await readFanControl(new FakeFiles(), MODULE)).toBeNull();
+  });
+
+  test("holds a speed and sets the answer to heat through the helper", async () => {
+    const ports = fakePorts();
+    ports.commands.answer("pkexec", "");
+    expect(await holdFanSpeed(ports, 3500)).toBe("Fan held at 3500 rpm");
+    expect(await holdFanSpeed(ports, 0)).toBe("Fan on automatic");
+    expect(await setHeatResponse(ports, "cpu")).toBe("Heat slows the CPU");
+    expect(ports.commands.calls).toEqual([
+      `pkexec ${FAN_HELPER} target 3500`,
+      `pkexec ${FAN_HELPER} target 0`,
+      `pkexec ${FAN_HELPER} heat cpu`,
+    ]);
   });
 });
 
