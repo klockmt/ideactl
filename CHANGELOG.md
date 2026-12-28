@@ -5,7 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
-Next version: 0.1.0.
+Next version: 0.2.0.
+
+### Added
+
+- Fan: hold a speed from 2200 to 4500 rpm on the IdeaPad Slim 3 15ARP10, with the optional
+  `ideactl-fan-dkms` kernel module.
+- Fan: choose what happens from 85 °C on, raise the fan or slow the CPU.
+
+## [0.1.0] - not released yet
 
 ### Added
 

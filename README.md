@@ -22,13 +22,13 @@ look, change what you need, close it. Nothing stays running.
 
 Tested only on the **IdeaPad Slim 3 15ARP10 (83MM)**. Other models show what their kernel offers.
 
-| Block       | Shows                                           | Changes                      | Needs                                                                             |
-| ----------- | ----------------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------- |
-| Performance | Profile, temperatures, clock, watts, limits     | The TuneD profile            | [TuneD](https://tuned-project.org/); watts need `ryzen_smu` and a Ryzen 7 7735HS  |
-| Health      | A verdict for the battery and each NVMe disk    |                              | UPower, UDisks                                                                    |
-| Battery     | Charge, real capacity, cycles, past capacity    | The charge mode              | UPower 1.91 for the charge mode                                                   |
-| Fan         | Speed                                           | Runs a dust cleaning         | This package, on the tested model; elsewhere only the speed, if the kernel has it |
-| Firmware    | Installed BIOS, newer ones and what they change | Nothing: opens Lenovo's page | Internet                                                                          |
+| Block       | Shows                                           | Changes                                 | Needs                                                                                                      |
+| ----------- | ----------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Performance | Profile, temperatures, clock, watts, limits     | The TuneD profile                       | [TuneD](https://tuned-project.org/); watts need `ryzen_smu` and a Ryzen 7 7735HS                           |
+| Health      | A verdict for the battery and each NVMe disk    |                                         | UPower, UDisks                                                                                             |
+| Battery     | Charge, real capacity, cycles, past capacity    | The charge mode                         | UPower 1.91 for the charge mode                                                                            |
+| Fan         | Speed                                           | Holds a speed, and runs a dust cleaning | The tested model; holding a speed needs `ideactl-fan-dkms`. Elsewhere only the speed, if the kernel has it |
+| Firmware    | Installed BIOS, newer ones and what they change | Nothing: opens Lenovo's page            | Internet                                                                                                   |
 
 With [tuned-next](https://github.com/klockmt/tuned-next) installed, Performance lists its four
 profiles; without it, every TuneD profile. [ryzen-klock](https://github.com/klockmt/ryzen-77735hs-klock)
@@ -41,10 +41,29 @@ Arch Linux, from a clone:
 ```sh
 git clone https://github.com/klockmt/ideactl.git
 cd ideactl/packaging
-makepkg -si
+makepkg -s
+sudo pacman -U ideactl-0.2.0-1-x86_64.pkg.tar.zst
 ```
 
 The program is a single file of about 150 MB, because it carries its runtime (Bun) inside.
+
+### Holding a fan speed
+
+The optional `ideactl-fan-dkms` package, built by the same `makepkg`, adds the kernel module. It needs
+the headers of your kernel:
+
+```sh
+sudo pacman -U ideactl-fan-dkms-0.2.0-1-any.pkg.tar.zst
+sudo modprobe ideapad_ec_fan   # or reboot: it loads by itself from then on
+```
+
+It loads only on the IdeaPad Slim 3 15ARP10 with BIOS QBCN29WW and controller firmware 1.26, the
+versions it was written for. **After a BIOS update it stops loading** until that version is tested.
+
+It talks to the embedded controller with commands read in its firmware, not documented by Lenovo. While
+a speed is held the controller ignores the temperature, and the module watches it instead. If the
+kernel itself freezes, nothing raises the fan until the reboot; the CPU still protects itself by slowing
+down.
 
 ## Use
 
@@ -53,9 +72,12 @@ quits. `DRY_RUN=1 ideactl` shows the command behind each change instead of runni
 
 ## Good to know
 
-- **No fan speed selector yet.** The tested model accepts a speed through its embedded controller, but
-  then stops reacting to the temperature. Doing it safely takes a kernel module that watches it, planned
-  for 0.2.0 as an optional package.
+- **Holding a fan speed** needs the optional kernel module (see below). The speed goes from 2200 to
+  4500 rpm and stays after you close the panel, until a suspend or a reboot. You choose what happens
+  from 85 °C on: raise the fan (the default), or keep it and slow the CPU cores. At 100 °C, or if the
+  temperature or the fan cannot be read, the fan goes to full speed in any case.
+- **Slowing the CPU does not slow the integrated graphics**, so in a game it may not be enough.
+- **The speed shown** comes from the fan's own sensor and is right within about 100 rpm.
 - **Dust cleaning** takes a minute, starts only with the CPU below 70 °C and stops at 85 °C. The fan
   goes back to automatic at the end, also if you close the panel.
 - **BIOS updates are not installed.** Lenovo publishes a Windows program only. An update may also
@@ -65,9 +87,10 @@ quits. `DRY_RUN=1 ideactl` shows the command behind each change instead of runni
 
 ## What runs as root
 
-Only `/usr/lib/ideactl/ideactl-fan`, a short script that reads the fan speed or runs the cleaning.
-Whoever is logged in at the laptop can run it without a password, as with TuneD and UPower; anyone
-else needs an administrator's password. It loads the kernel's `ec_sys` module, read-only.
+Only `/usr/lib/ideactl/ideactl-fan`, a short script that reads the fan speed, runs the cleaning and
+passes your choices to the kernel module. Whoever is logged in at the laptop can run it without a
+password, as with TuneD and UPower; anyone else needs an administrator's password. Without the module
+it loads the kernel's `ec_sys`, read-only, to read the speed.
 
 ## What goes over the network
 
@@ -76,10 +99,11 @@ the next ones. Nothing about you or the laptop is sent besides that version in t
 
 ## Develop
 
-`./check.sh` runs the type check, the formatter, every test and shellcheck. It needs Bun, but no
+`./check.sh` runs the type check, the formatter, every test and shellcheck. The module's reaction to
+heat is tested as a normal program. It needs Bun and a C compiler, but no
 root, no network after the first install, and no Lenovo laptop. `bun start` runs the panel from the
 source.
 
 ## License
 
-GPL-3.0-or-later. Not affiliated with Lenovo.
+GPL-3.0-or-later; the kernel module in `module/` is GPL-2.0-or-later. Not affiliated with Lenovo.
