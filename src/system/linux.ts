@@ -30,6 +30,15 @@ class LinuxCommands implements CommandRunner {
   }
 
   follow(argv: readonly string[], onLine: (line: string) => void): LineStream {
+    try {
+      return this.startFollowing(argv, onLine);
+    } catch (error) {
+      const result = { code: 127, stdout: "", stderr: messageOf(error) };
+      return { finished: Promise.resolve(result), send: () => {}, close: () => {} };
+    }
+  }
+
+  private startFollowing(argv: readonly string[], onLine: (line: string) => void): LineStream {
     const child = Bun.spawn([...argv], { stdin: "pipe", stdout: "pipe", stderr: "pipe" });
     const reader = child.stdout.getReader();
     const finished = Promise.all([

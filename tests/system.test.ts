@@ -81,6 +81,12 @@ describe("linuxPorts", () => {
     expect((await commands.run(["ideactl-no-such-program"])).code).toBe(127);
   });
 
+  test("reports a missing program instead of throwing when following it", async () => {
+    const stream = linuxPorts({}).commands.follow(["ideactl-no-such-program"], () => {});
+    stream.close();
+    expect((await stream.finished).code).toBe(127);
+  });
+
   test("follows a program line by line and can talk to it", async () => {
     const lines: string[] = [];
     const stream = linuxPorts({}).commands.follow(
