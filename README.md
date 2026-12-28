@@ -50,7 +50,7 @@ The program is a single file of about 150 MB, because it carries its runtime (Bu
 ### Holding a fan speed
 
 The optional `ideactl-fan-dkms` package, built by the same `makepkg`, adds the kernel module. It needs
-the headers of your kernel:
+kernel 6.16 or newer, and its headers:
 
 ```sh
 sudo pacman -U ideactl-fan-dkms-0.2.0-1-any.pkg.tar.zst

@@ -85,6 +85,47 @@ static void cooling_down_undoes_everything(void)
 	EXPECT(cpu.clock_percent == 100 && !cpu.hot);
 }
 
+/*
+ * The laptop under full load with the fan at 2500 rpm, fitted to a measured run
+ * (about 2 C off): the chip follows the clock at once, the heatsink in half a
+ * minute. The controller's own reading of the CPU follows the chip in 12 s, and
+ * with it the clock swung between 40 and 100 %, here and on the laptop.
+ */
+struct laptop {
+	double heatsink;
+	double chip;
+	double controller_reading;
+};
+
+static void one_second_of_load(struct laptop *l, int clock_percent)
+{
+	double mhz = 4830.0 * clock_percent / 100;
+	double power = mhz < 3400 ? (mhz / 3400) * (mhz / 3400) : 1;
+
+	l->heatsink += (46 + 30 * power - l->heatsink) / 30;
+	l->chip = l->heatsink + 19 * power;
+	l->controller_reading += (l->chip - l->controller_reading) / 12;
+}
+
+static void slowing_the_cpu_settles_instead_of_swinging(void)
+{
+	struct fan_policy p = holding(2500, HEAT_SLOWS_CPU);
+	struct laptop l = { .heatsink = 46, .controller_reading = 47 };
+	int second, lowest = 100, highest = 0;
+
+	for (second = 0; second < 600; second++) {
+		int jitter = (second % 3 - 1) * 2;
+
+		one_second_of_load(&l, p.clock_percent);
+		run(&p, 1, (int)l.chip + jitter);
+		if (second < 90)
+			continue;
+		lowest = fan_least(lowest, p.clock_percent);
+		highest = fan_most(highest, p.clock_percent);
+	}
+	EXPECT(lowest >= 50 && highest <= 70 && highest - lowest <= 10);
+}
+
 static void changing_the_answer_in_the_heat_swaps_the_two(void)
 {
 	struct fan_policy p = holding(3000, HEAT_SLOWS_CPU);
@@ -165,12 +206,13 @@ int main(void)
 	heat_raises_the_fan_to_the_maximum_and_leaves_the_clock();
 	heat_slows_the_cpu_to_the_minimum_and_leaves_the_fan();
 	cooling_down_undoes_everything();
+	slowing_the_cpu_settles_instead_of_swinging();
 	changing_the_answer_in_the_heat_swaps_the_two();
 	a_lower_choice_waits_for_the_heat_to_pass();
 	a_hundred_degrees_means_full_speed_whatever_the_choice();
 	losing_the_sensor_means_full_speed();
 	a_fan_that_does_not_turn_means_full_speed();
 	release_frees_the_cpu_and_keeps_the_answer();
-	printf("fan policy: %s\n", failures ? "FAILED" : "11 tests passed");
+	printf("fan policy: %s\n", failures ? "FAILED" : "12 tests passed");
 	return failures ? 1 : 0;
 }

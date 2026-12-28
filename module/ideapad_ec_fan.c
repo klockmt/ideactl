@@ -28,11 +28,12 @@
 #include <linux/pm_qos.h>
 #include <linux/workqueue.h>
 
+#include <asm/amd/node.h>
+
 #include "fan_policy.h"
 
-/* Offsets in the controller's memory, named as in the DSDT. */
+/* Offset in the controller's memory, named as in the DSDT. */
 #define EC_RAM_FANS	0x06	/* speed in hundreds of rpm */
-#define EC_RAM_CPUT	0xb0	/* CPU temperature in Celsius */
 /* What FANS holds for any speed below 308 rpm. */
 #define FANS_NEARLY_STOPPED	70
 
@@ -44,6 +45,13 @@
 #define EC_FAN_AUTOMATIC	0x84
 #define EC_CMD_MODE	0x59
 #define EC_MODE_NORMAL	0x76
+
+/* The CPU's own temperature register, read as k10temp does. */
+#define SMN_CPU_TEMPERATURE	0x00059800
+#define TEMPERATURE_SHIFT	21	/* in steps of 1/8 C */
+#define TEMPERATURE_RANGE_SEL	BIT(19)
+#define TEMPERATURE_TJ_SEL	GENMASK(17, 16)
+#define TEMPERATURE_OFFSET	49	/* with either selection, the scale starts at -49 C */
 
 #define ROUND_DELAY	HZ
 #define GIVE_BACK_TRIES	3
@@ -176,15 +184,30 @@ static int read_rpm(int *rpm)
 	return err;
 }
 
+/*
+ * Not the controller's own reading of the CPU (CPUT): it is smoothed, and was up
+ * to 15 C behind while the CPU heated.
+ */
+static int read_cpu_celsius(int *celsius)
+{
+	u32 value;
+	int err = amd_smn_read(0, SMN_CPU_TEMPERATURE, &value);
+
+	if (err)
+		return err;
+	*celsius = value >> TEMPERATURE_SHIFT >> 3;
+	if ((value & TEMPERATURE_RANGE_SEL) || (value & TEMPERATURE_TJ_SEL) == TEMPERATURE_TJ_SEL)
+		*celsius -= TEMPERATURE_OFFSET;
+	return 0;
+}
+
 static struct fan_sample take_sample(void)
 {
 	struct fan_sample now = {};
-	u8 celsius = 0;
 
-	if (read_rpm(&now.rpm) || ec_read(EC_RAM_CPUT, &celsius))
+	if (read_rpm(&now.rpm) || read_cpu_celsius(&now.celsius))
 		return now;
-	now.celsius = celsius;
-	now.sensor_ok = celsius > 0 && celsius < 128;
+	now.sensor_ok = now.celsius > 0 && now.celsius < 128;
 	return now;
 }
 
