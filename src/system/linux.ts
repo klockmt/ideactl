@@ -1,6 +1,7 @@
 import { access, mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { messageOf } from "./errors";
 import type {
   CommandResult,
   CommandRunner,
@@ -97,10 +98,6 @@ class FetchHttp implements HttpClient {
     const reply = await fetch(url, { signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) });
     return { status: reply.status, body: await reply.text() };
   }
-}
-
-export function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 export function linuxPorts(environment: NodeJS.ProcessEnv): Ports {
