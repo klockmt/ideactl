@@ -1,19 +1,13 @@
 # Maintainer: @klock.mt
 
-pkgname=ideactl
-pkgver=0.1.0
+pkgbase=ideactl
+pkgname=('ideactl' 'ideactl-fan-dkms')
+pkgver=0.2.0
 pkgrel=1
-pkgdesc="Terminal panel for Lenovo IdeaPad laptops: power profiles, battery, health, fan and BIOS"
 arch=('x86_64')
 url="https://github.com/klockmt/ideactl"
 license=('GPL-3.0-or-later')
-depends=('glibc' 'gcc-libs' 'systemd' 'polkit' 'util-linux' 'xdg-utils')
 makedepends=('bun')
-optdepends=('tuned: power profiles'
-            'tuned-next: the four laptop profiles'
-            'upower: battery and charge modes'
-            'udisks2: disk health'
-            'ryzen_smu-dkms-git: CPU watts and limits')
 # Bun appends the program to its own binary, and strip would cut it off.
 options=('!strip' '!debug')
 # No source array: the package is built from the clone that holds this file. It has its own
@@ -25,9 +19,27 @@ build() {
     bun scripts/build.ts
 }
 
-package() {
+package_ideactl() {
+    pkgdesc="Terminal panel for Lenovo IdeaPad laptops: power profiles, battery, health, fan and BIOS"
+    depends=('glibc' 'gcc-libs' 'systemd' 'polkit' 'util-linux' 'xdg-utils')
+    optdepends=('tuned: power profiles'
+                'tuned-next: the four laptop profiles'
+                'upower: battery and charge modes'
+                'udisks2: disk health'
+                'ryzen_smu-dkms-git: CPU watts and limits'
+                'ideactl-fan-dkms: hold a fan speed on the IdeaPad Slim 3 15ARP10')
     cd "${startdir}/.." || return
     install -Dm755 dist/ideactl "${pkgdir}/usr/bin/ideactl"
     install -Dm755 helper/ideactl-fan "${pkgdir}/usr/lib/ideactl/ideactl-fan"
     install -Dm644 -t "${pkgdir}/usr/share/polkit-1/actions" helper/io.github.klockmt.ideactl.policy
+}
+
+package_ideactl-fan-dkms() {
+    pkgdesc="Kernel module that holds a fan speed on the Lenovo IdeaPad Slim 3 15ARP10"
+    arch=('any')
+    license=('GPL-2.0-or-later')
+    depends=('dkms')
+    cd "${startdir}/../module" || return
+    install -Dm644 -t "${pkgdir}/usr/src/ideactl-fan-${pkgver}" \
+        Makefile dkms.conf ideapad_ec_fan.c fan_policy.h
 }
