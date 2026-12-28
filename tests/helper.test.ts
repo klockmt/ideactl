@@ -7,6 +7,7 @@ const HELPER = join(import.meta.dir, "../helper/ideactl-fan");
 const POLICY = join(import.meta.dir, "../helper/io.github.klockmt.ideactl.policy");
 const FAN_MODE = "sys/bus/platform/devices/VPC2004:00/fan_mode";
 const TEMPERATURE = "sys/class/hwmon/hwmon5/temp1_input";
+const FAN_MODULE = "sys/class/hwmon/hwmon9";
 
 /** Runs the real helper on a fake tree: it only accepts one when it is not root. */
 class FakeLaptop {
@@ -27,12 +28,22 @@ class FakeLaptop {
     await Bun.write(join(this.root, path), content);
   }
 
-  async fanMode(): Promise<string> {
-    return (await Bun.file(join(this.root, FAN_MODE)).text()).trim();
+  async loadFanModule(): Promise<void> {
+    await this.write(`${FAN_MODULE}/name`, "ideapad_ec_fan\n");
+    await this.write(`${FAN_MODULE}/fan1_target`, "0\n");
+    await this.write(`${FAN_MODULE}/heat_response`, "fan\n");
+  }
+
+  async read(path: string): Promise<string> {
+    return (await Bun.file(join(this.root, path)).text()).trim();
+  }
+
+  fanMode(): Promise<string> {
+    return this.read(FAN_MODE);
   }
 
   start(action: string, seconds = 1, environment: Record<string, string> = {}) {
-    return Bun.spawn([HELPER, action], {
+    return Bun.spawn([HELPER, ...action.split(" ")], {
       env: { IDEACTL_FAKE_ROOT: this.root, IDEACTL_CLEAN_SECONDS: String(seconds), ...environment },
       stdin: "pipe",
       stdout: "pipe",
@@ -142,6 +153,55 @@ describe("ideactl-fan clean", () => {
   test("changes nothing under DRY_RUN=1", async () => {
     expect((await endOf(laptop.start("clean", 1, { DRY_RUN: "1" })))[0]).toBe(0);
     expect(await laptop.fanMode()).toBe("133");
+  });
+});
+
+describe("ideactl-fan target and heat", () => {
+  test("holds a speed and goes back to automatic", async () => {
+    await laptop.loadFanModule();
+    expect((await endOf(laptop.start("target 3500")))[0]).toBe(0);
+    expect(await laptop.read(`${FAN_MODULE}/fan1_target`)).toBe("3500");
+    expect((await endOf(laptop.start("target 0")))[0]).toBe(0);
+    expect(await laptop.read(`${FAN_MODULE}/fan1_target`)).toBe("0");
+  });
+
+  test("sets what to do about heat", async () => {
+    await laptop.loadFanModule();
+    expect((await endOf(laptop.start("heat cpu")))[0]).toBe(0);
+    expect(await laptop.read(`${FAN_MODULE}/heat_response`)).toBe("cpu");
+  });
+
+  test("refuses anything but a number or the two answers", async () => {
+    await laptop.loadFanModule();
+    for (const words of ["target", "target -1", "target 3500x", "target 0x10", "target 99999"]) {
+      expect((await endOf(laptop.start(words)))[1]).toContain("usage");
+    }
+    expect((await endOf(laptop.start("heat off")))[1]).toContain("usage");
+    expect((await endOf(laptop.start("target 3500 1")))[1]).toContain("usage");
+    expect(await laptop.read(`${FAN_MODULE}/fan1_target`)).toBe("0");
+  });
+
+  test("says what is missing without the kernel module", async () => {
+    expect((await endOf(laptop.start("target 3500")))[1]).toContain("ideactl-fan-dkms");
+  });
+
+  test("does not mix a held speed with the cleaning", async () => {
+    await laptop.loadFanModule();
+    await laptop.write(`${FAN_MODULE}/fan1_target`, "3500\n");
+    expect((await endOf(laptop.start("clean")))[1]).toContain("set the fan to automatic first");
+    expect(await laptop.fanMode()).toBe("133");
+    await laptop.write(`${FAN_MODULE}/fan1_target`, "0\n");
+    const cleaning = laptop.start("clean", 60);
+    await laptop.waitForMode("2");
+    expect((await endOf(laptop.start("target 3500")))[1]).toContain("cleaning");
+    cleaning.kill("SIGTERM");
+    await cleaning.exited;
+  });
+
+  test("changes nothing under DRY_RUN=1", async () => {
+    await laptop.loadFanModule();
+    expect((await endOf(laptop.start("target 3500", 1, { DRY_RUN: "1" })))[0]).toBe(0);
+    expect(await laptop.read(`${FAN_MODULE}/fan1_target`)).toBe("0");
   });
 });
 
