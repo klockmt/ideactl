@@ -20,7 +20,7 @@ describe("busctl", () => {
 
   test("names the service and the reason when a call fails", async () => {
     const commands = new FakeCommands().answer("profiles", "", 1, "Unit not found\n");
-    expect(callBus(commands, TARGET, "profiles")).rejects.toThrow(
+    await expect(callBus(commands, TARGET, "profiles")).rejects.toThrow(
       "org.example profiles: Unit not found",
     );
   });
@@ -53,7 +53,7 @@ describe("applyChange", () => {
   test("fails with what the command printed", async () => {
     const ports = fakePorts();
     ports.commands.answer("do it", "", 1, "not authorized\n");
-    expect(applyChange(ports, ["do", "it"], "Done")).rejects.toThrow("not authorized");
+    await expect(applyChange(ports, ["do", "it"], "Done")).rejects.toThrow("not authorized");
   });
 });
 

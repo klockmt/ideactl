@@ -54,7 +54,7 @@ describe("tuned", () => {
   test("reports a switch that TuneD refused", async () => {
     const ports = fakePorts();
     ports.commands.answerBus("switch_profile", [false, "Requested profile 'x' doesn't exist."]);
-    expect(switchProfile(ports, "x")).rejects.toThrow("Requested profile 'x' doesn't exist.");
+    await expect(switchProfile(ports, "x")).rejects.toThrow("Requested profile 'x' doesn't exist.");
   });
 
   test("has no active profile without TuneD", async () => {
