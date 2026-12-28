@@ -1,6 +1,7 @@
 node_modules/
 dist/
-pkg/
+packaging/src/
+packaging/pkg/
 *.tar.gz
 *.tar.zst
 .env

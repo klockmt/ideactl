@@ -11,6 +11,7 @@ bun test
 
 if command -v shellcheck >/dev/null; then
     git ls-files -co --exclude-standard | xargs grep -lE '^#!/bin/(ba)?sh' | xargs shellcheck
+    shellcheck --shell=bash --exclude=SC2034,SC2154 packaging/PKGBUILD
 else
     echo "shellcheck: not installed, skipped"
 fi
