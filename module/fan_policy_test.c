@@ -139,6 +139,23 @@ static void changing_the_answer_in_the_heat_swaps_the_two(void)
 	EXPECT(p.clock_percent == MIN_CLOCK_PERCENT && p.speed == 3000);
 }
 
+static void it_says_so_until_the_reaction_is_undone(void)
+{
+	struct fan_policy cpu = holding(3000, HEAT_SLOWS_CPU);
+	struct fan_policy fan = holding(3000, HEAT_RAISES_FAN);
+
+	EXPECT(!fan_policy_reacting(&cpu) && !fan_policy_reacting(&fan));
+	run(&cpu, 5, 90);
+	run(&fan, 5, 90);
+	run(&cpu, 1, 79);
+	run(&fan, 1, 79);
+	EXPECT(cpu.clock_percent < 100 && fan_policy_reacting(&cpu));
+	EXPECT(fan.speed > 3000 && fan_policy_reacting(&fan));
+	run(&cpu, 60, 79);
+	run(&fan, 60, 79);
+	EXPECT(!fan_policy_reacting(&cpu) && !fan_policy_reacting(&fan));
+}
+
 static void a_lower_choice_waits_for_the_heat_to_pass(void)
 {
 	struct fan_policy p = holding(4000, HEAT_RAISES_FAN);
@@ -208,11 +225,12 @@ int main(void)
 	cooling_down_undoes_everything();
 	slowing_the_cpu_settles_instead_of_swinging();
 	changing_the_answer_in_the_heat_swaps_the_two();
+	it_says_so_until_the_reaction_is_undone();
 	a_lower_choice_waits_for_the_heat_to_pass();
 	a_hundred_degrees_means_full_speed_whatever_the_choice();
 	losing_the_sensor_means_full_speed();
 	a_fan_that_does_not_turn_means_full_speed();
 	release_frees_the_cpu_and_keeps_the_answer();
-	printf("fan policy: %s\n", failures ? "FAILED" : "12 tests passed");
+	printf("fan policy: %s\n", failures ? "FAILED" : "13 tests passed");
 	return failures ? 1 : 0;
 }

@@ -11,7 +11,7 @@
  *   fan1_input     speed in rpm
  *   fan1_target    speed to hold in rpm, 0 is automatic
  *   heat_response  "fan" raises the fan when it gets hot, "cpu" slows the CPU
- *   heat_state     "normal", "hot" or "emergency"
+ *   heat_state     "normal", "hot" while it reacts to heat, or "emergency"
  */
 #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
 
@@ -372,7 +372,7 @@ static ssize_t heat_state_show(struct device *dev, struct device_attribute *attr
 	guard(mutex)(&fan.lock);
 	if (fan.policy.emergency)
 		return sysfs_emit(buf, "emergency\n");
-	return sysfs_emit(buf, "%s\n", fan.policy.hot ? "hot" : "normal");
+	return sysfs_emit(buf, "%s\n", fan_policy_reacting(&fan.policy) ? "hot" : "normal");
 }
 static DEVICE_ATTR_RO(heat_state);
 

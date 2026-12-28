@@ -63,6 +63,12 @@ static inline bool fan_policy_accepts(long rpm)
 	return rpm == 0 || (rpm >= FAN_MIN_RPM && rpm <= FAN_MAX_RPM);
 }
 
+/* What the user is told: it lasts until the fan and the clock are back, not only while hot. */
+static inline bool fan_policy_reacting(const struct fan_policy *p)
+{
+	return p->hot || p->speed != p->target || p->clock_percent < 100;
+}
+
 /* Back to automatic, with the CPU free. Keeps the answer to heat for the next time. */
 static inline void fan_policy_release(struct fan_policy *p)
 {
