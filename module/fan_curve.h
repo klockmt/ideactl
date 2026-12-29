@@ -52,12 +52,13 @@ struct fan_curve {
 
 /*
  * Tuned on the laptop: in light use the CPU stays near 60 C and the board below
- * 50 C, also with the fan stopped.
+ * 50 C, also with the fan stopped. The first speed is not the slowest one: 1000 rpm
+ * cooled the CPU by 3 C only, so the fan ran on without getting to stop again.
  */
 #define DEFAULT_CURVE {				\
-	{ .rpm = 1000, .cpu = 70, .board = 54 },	\
-	{ .rpm = 1800, .cpu = 74, .board = 56 },	\
-	{ .rpm = 2500, .cpu = 77, .board = 57 },	\
+	{ .rpm = 1800, .cpu = 70, .board = 54 },	\
+	{ .rpm = 2200, .cpu = 74, .board = 56 },	\
+	{ .rpm = 2700, .cpu = 77, .board = 57 },	\
 	{ .rpm = 3300, .cpu = 80, .board = 58 },	\
 	{ .rpm = 4000, .cpu = 82, .board = 60 },	\
 	{ .rpm = 4700, .cpu = 84, .board = 62 },	\

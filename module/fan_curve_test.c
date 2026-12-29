@@ -3,7 +3,7 @@
 #include "expect.h"
 #include "fan_curve.h"
 
-#define DEFAULT_TEXT "1000:70:54 1800:74:56 2500:77:57 3300:80:58 4000:82:60 4700:84:62"
+#define DEFAULT_TEXT "1800:70:54 2200:74:56 2700:77:57 3300:80:58 4000:82:60 4700:84:62"
 #define COLD_BOARD 35
 
 static struct fan_curve started(int cpu, int board)
@@ -28,7 +28,7 @@ static void the_fan_rests_until_a_level_starts(void)
 	struct fan_curve c = started(50, COLD_BOARD);
 
 	EXPECT(after(&c, 120, 69, COLD_BOARD) == 0);
-	EXPECT(after(&c, 120, 70, COLD_BOARD) == 1000);
+	EXPECT(after(&c, 120, 70, COLD_BOARD) == 1800);
 	EXPECT(after(&c, 120, 84, COLD_BOARD) == 4700);
 }
 
@@ -36,7 +36,7 @@ static void either_temperature_is_enough(void)
 {
 	struct fan_curve c = started(45, COLD_BOARD);
 
-	EXPECT(after(&c, 1, 45, 54) == 1000);
+	EXPECT(after(&c, 1, 45, 54) == 1800);
 	EXPECT(after(&c, 1, 45, 58) == 3300);
 }
 
@@ -74,10 +74,10 @@ static void it_stays_until_well_below_where_it_started(void)
 {
 	struct fan_curve c = started(70, COLD_BOARD);
 
-	EXPECT(after(&c, 300, 61, COLD_BOARD) == 1000);
+	EXPECT(after(&c, 300, 61, COLD_BOARD) == 1800);
 	EXPECT(after(&c, 60, 57, COLD_BOARD) == 0);
 	c = started(50, 54);
-	EXPECT(after(&c, 300, 50, 51) == 1000);
+	EXPECT(after(&c, 300, 50, 51) == 1800);
 	EXPECT(after(&c, 60, 50, 49) == 0);
 }
 
@@ -93,7 +93,7 @@ static void reads_a_table(void)
 	struct fan_level levels[CURVE_LEVELS];
 
 	EXPECT(fan_curve_parse(DEFAULT_TEXT, levels));
-	EXPECT(levels[0].rpm == 1000 && levels[5].cpu == 84 && levels[5].board == 62);
+	EXPECT(levels[0].rpm == 1800 && levels[5].cpu == 84 && levels[5].board == 62);
 	EXPECT(fan_curve_parse(DEFAULT_TEXT "\n", levels));
 }
 

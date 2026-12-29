@@ -324,7 +324,7 @@ static void release_frees_the_cpu_and_keeps_the_answer(void)
 	EXPECT(p.response == HEAT_SLOWS_CPU && !p.hot && !p.emergency);
 	p = on_curve(90);
 	fan_policy_release(&p);
-	EXPECT(p.mode == FAN_AUTOMATIC && p.curve.levels[0].rpm == 1000);
+	EXPECT(p.mode == FAN_AUTOMATIC && p.curve.levels[0].rpm == 1800);
 }
 
 int main(void)
