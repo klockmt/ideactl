@@ -223,7 +223,7 @@ impl Panel {
     /// While the cleaning waits for an answer, only Enter and Esc do anything.
     fn press_in_question(&mut self, key: Key) {
         match key {
-            Key::Enter => self.choose(self.cursor.unwrap_or(0)),
+            Key::Enter => self.start_cleaning(),
             Key::Escape => self.go_back(),
             _ => {}
         }
@@ -311,14 +311,16 @@ impl Panel {
         });
     }
 
+    /// Asks first. The question replaces the choices, so Enter starts the cleaning directly: the
+    /// choice list may have changed since, and the cursor would then point at another choice.
     fn clean(&mut self) {
-        if self.cleaning.is_some() {
-            return;
+        if self.cleaning.is_none() {
+            self.asking = true;
         }
-        self.asking = !self.asking;
-        if self.asking {
-            return;
-        }
+    }
+
+    fn start_cleaning(&mut self) {
+        self.asking = false;
         self.message = Some(line("Cleaning. Esc stops it.", Tone::Muted));
         let cleaning = Arc::new(Cleaning::start(&self.ports));
         self.cleaning = Some(Arc::clone(&cleaning));

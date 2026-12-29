@@ -10,6 +10,7 @@ mod fan_screen;
 mod health;
 mod helper;
 mod packaging;
+mod panel;
 mod performance;
 mod screen;
 mod system;
