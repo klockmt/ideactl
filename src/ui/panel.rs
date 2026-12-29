@@ -1,6 +1,6 @@
 use super::blocks::{Block, COLUMNS};
 use super::curve_editor::{CurveEdit, EDITOR_HELP};
-use super::details::{Action, Detail, detail_of};
+use super::details::{Action, Choice, Detail, detail_of};
 use super::lines::{Line, Tone, line};
 use crate::hardware::fan::{Cleaning, follow_curve};
 use crate::monitor::Monitor;
@@ -40,7 +40,9 @@ pub struct Panel {
     pub state: AppState,
     pub selected: Block,
     pub opened: bool,
-    pub cursor: usize,
+    /// `None` until the user moves it: it stays on the current choice, also when that one is only
+    /// read after the block was opened.
+    cursor: Option<usize>,
     pub message: Option<Line>,
     asking: bool,
     edit: Option<CurveEdit>,
@@ -63,7 +65,7 @@ impl Panel {
             state: AppState::default(),
             selected: Block::Performance,
             opened: false,
-            cursor: 0,
+            cursor: None,
             message: None,
             asking: false,
             edit: None,
@@ -115,19 +117,24 @@ impl Panel {
         self.selected = block;
         self.opened = true;
         self.message = None;
-        let active = self
-            .detail()
-            .choices
-            .iter()
-            .position(|choice| choice.active == Some(true));
-        self.cursor = active.unwrap_or(0);
+        self.cursor = None;
+    }
+
+    /// The highlighted one of these choices.
+    pub fn cursor_in(&self, choices: &[Choice]) -> usize {
+        let active = || {
+            choices
+                .iter()
+                .position(|choice| choice.active == Some(true))
+        };
+        self.cursor.or_else(active).unwrap_or(0)
     }
 
     pub fn choose(&mut self, index: usize) {
         let Some(choice) = self.detail().choices.into_iter().nth(index) else {
             return;
         };
-        self.cursor = index;
+        self.cursor = Some(index);
         match choice.action {
             Action::Clean => self.clean(),
             Action::EditCurve => self.start_edit(),
@@ -154,11 +161,12 @@ impl Panel {
     }
 
     fn press_in_detail(&mut self, key: Key) {
-        let last = self.detail().choices.len().saturating_sub(1);
+        let choices = self.detail().choices;
+        let cursor = self.cursor_in(&choices);
         match key {
-            Key::Up => self.cursor = self.cursor.saturating_sub(1),
-            Key::Down => self.cursor = (self.cursor + 1).min(last),
-            Key::Enter => self.choose(self.cursor),
+            Key::Up => self.cursor = Some(cursor.saturating_sub(1)),
+            Key::Down if cursor + 1 < choices.len() => self.cursor = Some(cursor + 1),
+            Key::Enter => self.choose(cursor),
             Key::Escape => self.go_back(),
             _ => {}
         }

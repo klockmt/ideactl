@@ -136,9 +136,12 @@ impl Screen {
         let screen = Rc::clone(self);
         app.on_resize(move |_, _, _| screen.draw());
         let screen = Rc::clone(self);
-        app.on_layout_changed(move |_, _, _| {
+        app.on_layout_changed(move |cx, _, _| {
             if screen.reveals_selected.take() {
-                screen.scroll_to_selected();
+                // Deferred: until this frame ends, the scroll range is still the one of the closed
+                // block.
+                let screen = Rc::clone(&screen);
+                cx.app().defer(move |_| screen.scroll_to_selected());
             }
         });
     }
@@ -237,9 +240,10 @@ impl Screen {
         let detail = panel.detail();
         self.opened.title(format!(" {} ", panel.selected.name()));
         self.match_labels(detail.choices.len());
+        let cursor = panel.cursor_in(&detail.choices);
         for (index, (label, choice)) in self.labels.borrow().iter().zip(&detail.choices).enumerate()
         {
-            let current = index == panel.cursor;
+            let current = index == cursor;
             let theme = self.app.theme();
             label.set_text(choice_text(choice, current));
             label.fg(if current {
