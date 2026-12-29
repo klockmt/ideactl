@@ -173,6 +173,19 @@ mod open_block {
     }
 
     #[test]
+    fn the_firmware_note_fits_one_row_at_80_columns() {
+        let terminal = Terminal::show(&fake_laptop());
+        terminal.see("QBCN32WW is out");
+        terminal.press(&["5"]);
+        let frame = terminal.see("Lenovo gives only a Windows installer.");
+        let row = frame
+            .lines()
+            .find(|line| line.contains("Lenovo gives"))
+            .unwrap();
+        assert!(row.contains("BIOS settings."), "{frame}");
+    }
+
+    #[test]
     fn shows_what_the_newer_bios_changes_and_opens_lenovos_page() {
         let laptop = fake_laptop();
         let terminal = Terminal::show(&laptop);

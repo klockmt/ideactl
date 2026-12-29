@@ -19,7 +19,7 @@ const HISTORY_ROWS: usize = 10;
 
 const HEALTH_RULE: &str = "Attention means: battery under 80 %, disk 80 % worn, or any disk error.";
 const FIRMWARE_NOTE: &str =
-    "Lenovo gives only a Windows installer. An update may reset the BIOS settings.";
+    "Lenovo gives only a Windows installer. An update may reset BIOS settings.";
 const CHARGE_FAST_NOTE: &str = "Charges quicker.";
 const CHARGE_LONG_LIFE_NOTE: &str = "Stops before full. Best when always plugged in.";
 
