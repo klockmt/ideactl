@@ -41,7 +41,7 @@ pub fn hints_for(context: Context) -> Vec<Hint> {
         } => block_hints(speed_row),
         Context::Block { choices: false, .. } => vec![hint("Esc", "goes back")],
         Context::Question => vec![hint("Enter", "starts"), hint("Esc", "cancels")],
-        Context::Cleaning => vec![hint("arrows", "move"), hint("Esc", "stops cleaning")],
+        Context::Cleaning => vec![hint("↑↓", "move"), hint("Esc", "stops cleaning")],
         Context::Editor => editor_hints(),
     };
     hints.push(QUIT);
@@ -50,7 +50,7 @@ pub fn hints_for(context: Context) -> Vec<Hint> {
 
 fn overview_hints() -> Vec<Hint> {
     vec![
-        hint("arrows", "move"),
+        hint("↑↓←→", "move"),
         hint("Enter", "opens"),
         hint("1-5", "open directly"),
     ]
@@ -59,10 +59,10 @@ fn overview_hints() -> Vec<Hint> {
 fn block_hints(speed_row: bool) -> Vec<Hint> {
     let mut hints = Vec::new();
     if speed_row {
-        hints.push(hint("Left/Right", "pick speed"));
+        hints.push(hint("←→", "pick speed"));
     }
     hints.extend([
-        hint("arrows", "move"),
+        hint("↑↓", "move"),
         hint("Enter", "chooses"),
         hint("Esc", "goes back"),
     ]);
@@ -71,10 +71,10 @@ fn block_hints(speed_row: bool) -> Vec<Hint> {
 
 fn editor_hints() -> Vec<Hint> {
     vec![
-        hint("Up/Down", "level"),
+        hint("↑↓", "level"),
         hint("Tab", "column"),
-        hint("Left/Right", "change"),
-        hint("Enter", "saves and uses it"),
+        hint("←→", "change"),
+        hint("Enter", "applies"),
         hint("Esc", "cancels"),
     ]
 }

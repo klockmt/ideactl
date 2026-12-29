@@ -91,7 +91,7 @@ mod hints {
     #[test]
     fn the_overview_names_the_keys_that_open_blocks() {
         let hints = hints_for(Context::Overview);
-        assert_eq!(keys(&hints), ["arrows", "Enter", "1-5", "q"]);
+        assert_eq!(keys(&hints), ["↑↓←→", "Enter", "1-5", "q"]);
     }
 
     #[test]
@@ -109,7 +109,7 @@ mod hints {
             choices: true,
             speed_row: true,
         });
-        assert_eq!(keys(&hints), ["Left/Right", "arrows", "Enter", "Esc", "q"]);
+        assert_eq!(keys(&hints), ["←→", "↑↓", "Enter", "Esc", "q"]);
     }
 
     #[test]
@@ -129,10 +129,14 @@ mod hints {
     #[test]
     fn the_editor_lists_its_own_keys() {
         let hints = hints_for(Context::Editor);
-        assert_eq!(
-            keys(&hints),
-            ["Up/Down", "Tab", "Left/Right", "Enter", "Esc", "q"]
-        );
+        assert_eq!(keys(&hints), ["↑↓", "Tab", "←→", "Enter", "Esc", "q"]);
+    }
+
+    #[test]
+    fn the_editor_keys_fit_one_footer_row_at_80_columns() {
+        // The footer keeps two columns on each side free of keys: 80 minus that is 78.
+        let lines = wrap_hints(&hints_for(Context::Editor), 78);
+        assert_eq!(lines.len(), 1);
     }
 
     #[test]

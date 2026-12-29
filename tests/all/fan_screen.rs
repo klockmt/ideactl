@@ -249,7 +249,7 @@ mod fan_control {
         terminal.press(&["4", "down", "down", "enter"]);
         assert_shows(
             &terminal.see("Fan: change my automatic"),
-            &["Enter saves and uses it", "Up/Down level"],
+            &["Enter applies", "↑↓ level"],
         );
     }
 }
