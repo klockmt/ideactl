@@ -1,0 +1,19 @@
+#!/bin/sh
+# Downloads OpenTUI's native library, which its Rust package links but does not carry.
+# Usage: scripts/fetch-opentui. Does nothing when the right version is already in vendor/opentui.
+set -eu
+cd "$(dirname "$0")/.."
+
+version=0.9.19
+sha256=0605fc5730ecfbd6a115ae339e1a149c03f6f65df0e3b47304d502f3110d90f3
+archive=opentui-native-v$version-linux-x64.zip
+
+[ "$(cat vendor/opentui/.sha256 2>/dev/null)" != "$sha256" ] || exit 0
+rm -rf vendor/opentui
+mkdir -p vendor/opentui
+trap 'rm -f "vendor/$archive"' EXIT
+curl -fsSL -o "vendor/$archive" \
+    "https://github.com/anomalyco/opentui/releases/download/v$version/$archive"
+echo "$sha256  vendor/$archive" | sha256sum --check --quiet
+bsdtar -xf "vendor/$archive" -C vendor/opentui
+echo "$sha256" >vendor/opentui/.sha256

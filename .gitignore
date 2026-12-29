@@ -1,6 +1,13 @@
-node_modules/
-dist/
-pkg/
+packaging/src/
+packaging/pkg/
 *.tar.gz
 *.tar.zst
 .env
+module/*.ko
+module/*.o
+module/*.mod*
+module/.*.cmd
+module/Module.symvers
+module/modules.order
+target/
+vendor/

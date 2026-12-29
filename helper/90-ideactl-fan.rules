@@ -1,0 +1,2 @@
+# Brings the user's own automatic fan mode back when the kernel module loads.
+ACTION=="add", SUBSYSTEM=="hwmon", ATTR{name}=="ideapad_ec_fan", RUN+="/usr/lib/ideactl/ideactl-fan restore"
