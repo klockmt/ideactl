@@ -45,7 +45,8 @@ makepkg -s
 sudo pacman -U ideactl-0.2.0-1-x86_64.pkg.tar.zst
 ```
 
-The program is a single file of about 150 MB, because it carries its runtime (Bun) inside.
+The first build downloads the Rust packages and [OpenTUI](https://opentui.com)'s library, which draws
+the screen. The installed program takes about 10 MB.
 
 ### Controlling the fan
 
@@ -107,10 +108,9 @@ the next ones. Nothing about you or the laptop is sent besides that version in t
 
 ## Develop
 
-`./check.sh` runs the type check, the formatter, every test and shellcheck. The module's reaction to
-heat is tested as a normal program. It needs Bun and a C compiler, but no
-root, no network after the first install, and no Lenovo laptop. `bun start` runs the panel from the
-source.
+`./check.sh` runs the formatter, the linter, every test and shellcheck. The module's reaction to heat is
+tested as a normal program. It needs Rust and a C compiler, but no root, no network after the first
+run, and no Lenovo laptop. `scripts/fetch-opentui && cargo run` opens the panel from the source.
 
 ## License
 

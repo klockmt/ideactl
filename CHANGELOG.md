@@ -15,6 +15,16 @@ Next version: 0.2.0.
   fan while it is cool. Change it in the panel; it comes back after a reboot.
 - Fan: choose what happens from 85 °C on, raise the fan or slow the CPU.
 
+### Changed
+
+- The panel is written in Rust: the program takes 10 MB instead of 153, and about 9 MB of memory
+  instead of 100. The screen and the keys are the same.
+
+### Fixed
+
+- A block opened before its choices were read starts on the current one, not on the first.
+- The laptop's name follows the terminal's text color, so a light background no longer hides it.
+
 ## [0.1.0] - not released yet
 
 ### Added

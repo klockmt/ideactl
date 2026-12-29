@@ -7,21 +7,25 @@ pkgrel=1
 arch=('x86_64')
 url="https://github.com/klockmt/ideactl"
 license=('GPL-3.0-or-later')
-makedepends=('bun')
-# Bun appends the program to its own binary, and strip would cut it off.
-options=('!strip' '!debug')
+makedepends=('cargo' 'curl' 'libarchive')
+options=('!debug')
 # No source array: the package is built from the clone that holds this file. It has its own
 # directory because makepkg uses, and may delete, a "src" directory next to the PKGBUILD.
 
+prepare() {
+    cd "${startdir}/.." || return
+    scripts/fetch-opentui
+    cargo fetch --locked
+}
+
 build() {
     cd "${startdir}/.." || return
-    bun install --frozen-lockfile
-    bun scripts/build.ts
+    cargo build --release --frozen
 }
 
 package_ideactl() {
     pkgdesc="Terminal panel for Lenovo IdeaPad laptops: power profiles, battery, health, fan and BIOS"
-    depends=('glibc' 'gcc-libs' 'systemd' 'polkit' 'util-linux' 'xdg-utils')
+    depends=('glibc' 'gcc-libs' 'curl' 'systemd' 'polkit' 'util-linux' 'xdg-utils')
     optdepends=('tuned: power profiles'
                 'tuned-next: the four laptop profiles'
                 'upower: battery and charge modes'
@@ -29,10 +33,13 @@ package_ideactl() {
                 'ryzen_smu-dkms-git: CPU watts and limits'
                 'ideactl-fan-dkms: hold a fan speed on the IdeaPad Slim 3 15ARP10')
     cd "${startdir}/.." || return
-    install -Dm755 dist/ideactl "${pkgdir}/usr/bin/ideactl"
+    install -Dm755 target/release/ideactl "${pkgdir}/usr/bin/ideactl"
     install -Dm755 helper/ideactl-fan "${pkgdir}/usr/lib/ideactl/ideactl-fan"
     install -Dm644 -t "${pkgdir}/usr/share/polkit-1/actions" helper/io.github.klockmt.ideactl.policy
     install -Dm644 -t "${pkgdir}/usr/lib/udev/rules.d" helper/90-ideactl-fan.rules
+    # OpenTUI is linked into the program, and its licenses ask for these notices.
+    install -Dm644 -t "${pkgdir}/usr/share/licenses/ideactl" \
+        vendor/opentui/{LICENSE,AUTHORS,PATENTS,FFMPEG}*
 }
 
 package_ideactl-fan-dkms() {

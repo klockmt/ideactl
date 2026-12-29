@@ -199,6 +199,13 @@ mod open_block {
     }
 
     #[test]
+    fn starts_on_the_current_choice_even_if_it_is_read_later() {
+        let terminal = Terminal::show(&fake_laptop());
+        terminal.press(&["enter"]);
+        terminal.see("› ● Balanced");
+    }
+
+    #[test]
     fn sets_the_charge_mode_with_the_mouse() {
         let laptop = fake_laptop();
         let terminal = Terminal::show(&laptop);

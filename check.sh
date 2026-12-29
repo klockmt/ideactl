@@ -4,10 +4,10 @@
 set -eu
 cd "$(dirname "$0")"
 
-bun install --frozen-lockfile --silent
-bun x prettier --check --log-level warn .
-bun x tsc
-bun test
+scripts/fetch-opentui
+cargo fmt --check
+cargo clippy --quiet --locked --all-targets -- --deny warnings
+cargo test --quiet --locked
 
 if command -v cc >/dev/null; then
     module_test=$(mktemp)
