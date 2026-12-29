@@ -96,6 +96,14 @@ mod main_screen {
         );
         assert!(frame.contains("╰"), "{frame}");
     }
+
+    #[test]
+    fn draws_the_selected_block_with_a_heavy_border_and_no_marker_in_its_title() {
+        let terminal = Terminal::show(&fake_laptop());
+        let frame = terminal.see("1 Performance");
+        assert_shows(&frame, &["┏━ 1 Performance", "╭─ 2 Health", "╭─ 3 Battery"]);
+        assert!(!frame.contains('›'), "{frame}");
+    }
 }
 
 mod open_block {

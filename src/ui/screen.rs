@@ -64,7 +64,6 @@ struct Screen {
 
 struct Summary {
     block: Block,
-    number: usize,
     frame: View,
     lines: Text,
 }
@@ -343,19 +342,22 @@ impl Summary {
         let lines = Text::new(app, "");
         Self {
             block,
-            number,
             frame: framed(app)
-                .title(summary_title(number, block.name(), false))
+                .title(summary_title(number, block.name()))
                 .child(&lines),
             lines,
         }
     }
 
+    /// The selected block has a heavy border in the accent. Its shape changes, so it also shows
+    /// without its color; nothing else moves.
     fn draw(&self, selected: bool, state: &AppState, theme: Theme) {
-        self.frame
-            .border_color(if selected { theme.accent } else { theme.muted });
-        self.frame
-            .title(summary_title(self.number, self.block.name(), selected));
+        let (border, color) = if selected {
+            (BorderStyle::Heavy, theme.accent)
+        } else {
+            (BorderStyle::Rounded, theme.muted)
+        };
+        self.frame.border(border).border_color(color);
         self.lines.set_text(spans(&summary_of(self.block, state)));
     }
 }
@@ -373,8 +375,7 @@ impl RowSlot {
     }
 }
 
-/// The number and name of a block in its frame. The selected one has a `›` before it.
-fn summary_title(number: usize, name: &str, selected: bool) -> String {
-    let marker = if selected { "› " } else { "" };
-    format!(" {marker}{number} {name} ")
+/// The number and name of a block in its frame.
+fn summary_title(number: usize, name: &str) -> String {
+    format!(" {number} {name} ")
 }
