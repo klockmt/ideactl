@@ -44,7 +44,7 @@ Arch Linux, from a clone:
 git clone https://github.com/klockmt/ideactl.git
 cd ideactl/packaging
 makepkg -s
-sudo pacman -U ideactl-0.1.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ideactl-0.2.0-1-x86_64.pkg.tar.zst
 ```
 
 The first build downloads the Rust packages and [OpenTUI](https://opentui.com)'s library, which draws
@@ -56,7 +56,7 @@ The optional `ideactl-fan-dkms` package, built by the same `makepkg`, adds the k
 kernel 6.16 or newer, and its headers:
 
 ```sh
-sudo pacman -U ideactl-fan-dkms-0.1.0-1-any.pkg.tar.zst
+sudo pacman -U ideactl-fan-dkms-0.2.0-1-any.pkg.tar.zst
 sudo modprobe ideapad_ec_fan   # or reboot: it loads by itself from then on
 ```
 

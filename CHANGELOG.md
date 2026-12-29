@@ -5,10 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-28
+## [0.2.0] - 2026-12-28
 
-First release: a terminal panel for Lenovo IdeaPad laptops on Linux, written for the IdeaPad Slim 3
-15ARP10 (83MM). Open it, look, change what you need, close it.
+First public release: a terminal panel for Lenovo IdeaPad laptops on Linux, written for the IdeaPad Slim 3
+15ARP10 (83MM). Open it, look, change what you need, close it. Version 0.1.0 was
+only used on the author's laptop.
 
 ### Added
 
@@ -30,7 +31,7 @@ First release: a terminal panel for Lenovo IdeaPad laptops on Linux, written for
   charge mode switches, dust cleaning, held speeds, the automatic mode, both answers to heat with every
   thread loaded for up to three minutes, and a suspend with the fan under control.
 - `./check.sh`: 169 tests of the panel and the root helper, and 31 of the module's decisions.
-- [docs/STATUS.md](https://github.com/klockmt/ideactl/blob/v0.1.0/docs/STATUS.md) has the evidence for
+- [docs/STATUS.md](https://github.com/klockmt/ideactl/blob/v0.2.0/docs/STATUS.md) has the evidence for
   each feature.
 
 ### Known issues
