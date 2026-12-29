@@ -90,7 +90,7 @@ impl Panel {
     pub fn detail(&self) -> Detail {
         if let Some(table) = &self.edit {
             return Detail {
-                readings: table.lines(self.curve_speed()),
+                readings: table.lines(self.curve_target()),
                 ..Detail::default()
             };
         }
@@ -278,10 +278,13 @@ impl Panel {
         self.speed_pick = Some(pick.index.saturating_add_signed(step).min(last));
     }
 
-    /// The rpm the table's `in use` mark compares with: only while the fan follows the table.
-    fn curve_speed(&self) -> Option<u32> {
-        match (&self.state.fan_control, self.state.fan_speed) {
-            (Some(control), Some(rpm)) if control.mode == FanMode::Curve => Some(rpm),
+    /// The speed the table asks for, which marks its level `in use`. The measured speed lags behind a
+    /// change by seconds, so it would mark the level the fan has just left.
+    fn curve_target(&self) -> Option<u32> {
+        match &self.state.fan_control {
+            Some(control) if control.mode == FanMode::Curve && control.target > 0 => {
+                Some(control.target)
+            }
             _ => None,
         }
     }

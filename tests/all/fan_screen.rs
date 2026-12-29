@@ -154,13 +154,39 @@ mod fan_control {
 
     #[test]
     fn marks_the_level_the_fan_is_on_now_in_the_table() {
-        let laptop = laptop_with_module("curve", "0", "normal");
+        let laptop = laptop_with_module("curve", "1800", "normal");
         let terminal = Terminal::show(&laptop);
-        terminal.see("My automatic, stopped");
+        terminal.see("My automatic, 1800 rpm");
         terminal.press(&["4", "down", "enter"]);
         let frame = terminal.see("in use");
         let row = frame.lines().find(|line| line.contains("in use")).unwrap();
         assert!(row.contains("1800 rpm"), "{row}");
+    }
+
+    #[test]
+    fn marks_the_level_the_table_asks_for_not_the_one_measured() {
+        let laptop = laptop_with_module("curve", "2200", "normal");
+        laptop.files.put(
+            &format!("{MODULE}/curve"),
+            "1000:65:46 2200:70:48 4700:84:56",
+        );
+        laptop.files.put(&format!("{MODULE}/fan1_input"), "1300\n");
+        let terminal = Terminal::show(&laptop);
+        terminal.see("My automatic, 2200 rpm");
+        terminal.press(&["4", "down", "enter"]);
+        let frame = terminal.see("in use");
+        let row = frame.lines().find(|line| line.contains("in use")).unwrap();
+        assert!(row.contains("2200 rpm"), "{row}");
+    }
+
+    #[test]
+    fn marks_no_level_while_the_table_asks_for_no_speed() {
+        let laptop = laptop_with_module("curve", "0", "normal");
+        let terminal = Terminal::show(&laptop);
+        terminal.see("My automatic, stopped");
+        terminal.press(&["4", "down", "enter"]);
+        terminal.see("Fan: edit my automatic");
+        assert!(!terminal.0.text().contains("in use"));
     }
 
     #[test]

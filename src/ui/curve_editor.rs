@@ -101,9 +101,10 @@ impl CurveEdit {
         *column.value_of_mut(level) = moved.max(minimum).min(maximum);
     }
 
-    /// The table as the screen shows it. `speed` is the fan's speed while the table is in use.
-    pub fn lines(&self, speed: Option<u32>) -> Vec<Line> {
-        let in_use = speed.and_then(|rpm| self.levels.iter().rposition(|level| level.rpm <= rpm));
+    /// The table as the screen shows it. `target` is the speed the table asks for, if the fan follows
+    /// the table; the level at or below it is `in use`.
+    pub fn lines(&self, target: Option<u32>) -> Vec<Line> {
+        let in_use = target.and_then(|rpm| self.levels.iter().rposition(|level| level.rpm <= rpm));
         let mut lines = vec![header_line()];
         lines.extend(self.levels.iter().enumerate().map(|(index, level)| {
             let chosen = (index == self.row).then_some(self.column);
