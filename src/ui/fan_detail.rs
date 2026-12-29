@@ -70,7 +70,7 @@ pub fn fan_detail(state: &AppState, picked: Option<usize>) -> Detail {
 /// the care.
 fn controlled_groups(state: &AppState, control: &FanControl, picked: Option<usize>) -> Vec<Group> {
     let mut groups = vec![Group {
-        name: "Mode",
+        name: "Follow",
         choices: mode_choices(control),
     }];
     if let Some(pick) = speed_pick(state, picked) {

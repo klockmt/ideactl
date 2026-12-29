@@ -74,6 +74,20 @@ mod fan_control {
     use super::*;
 
     #[test]
+    fn names_the_choice_group_follow_so_the_reading_can_keep_its_mode() {
+        let laptop = laptop_with_module("automatic", "0", "normal");
+        let terminal = Terminal::show(&laptop);
+        terminal.see("Mode       Lenovo automatic");
+        terminal.press(&["4"]);
+        let frame = terminal.see("› ● Lenovo automatic");
+        let group = frame.lines().find(|line| line.contains("Follow")).unwrap();
+        assert!(
+            group.contains("○ My automatic") || group.contains("● Lenovo automatic"),
+            "{group}"
+        );
+    }
+
+    #[test]
     fn offers_the_automatics_one_speed_row_and_the_two_answers_to_heat() {
         let laptop = laptop_with_module("automatic", "0", "normal");
         let terminal = Terminal::show(&laptop);
