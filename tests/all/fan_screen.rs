@@ -222,7 +222,7 @@ mod fan_control {
         let terminal = Terminal::show(&laptop);
         terminal.see("My automatic, stopped");
         terminal.press(&["4", "down", "enter"]);
-        terminal.see("Fan: edit my automatic");
+        terminal.see("Fan: change my automatic");
         assert!(!terminal.0.text().contains("in use"));
     }
 
@@ -248,7 +248,7 @@ mod fan_control {
         terminal.see("Mode       Lenovo automatic");
         terminal.press(&["4", "down", "down", "enter"]);
         assert_shows(
-            &terminal.see("Fan: edit my automatic"),
+            &terminal.see("Fan: change my automatic"),
             &["Enter saves and uses it", "Up/Down level"],
         );
     }

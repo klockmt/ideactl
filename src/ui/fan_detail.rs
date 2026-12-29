@@ -11,7 +11,7 @@ const FAN_SPEEDS: [u32; 10] = [1000, 1200, 1800, 2200, 2500, 3000, 3500, 4000, 4
 
 const LENOVO_NOTE: &str = "Lenovo's own table sets the speed.";
 const MY_NOTE: &str = "Your table sets the speed. It stops the fan when cool, even after a reboot.";
-const CHANGE_NOTE: &str = "Edit your table. Enter saves it and uses it.";
+const CHANGE_NOTE: &str = "Change your table. Enter saves it and uses it.";
 const HOLD_NOTE: &str = "Left and Right pick a speed. Enter holds it until a suspend or a reboot.";
 const RAISE_NOTE: &str = "Hot is 85 °C: the fan speeds up. At 100 °C it goes to full speed.";
 const SLOW_NOTE: &str = "Hot is 85 °C: the CPU slows instead. At 100 °C the fan goes full.";

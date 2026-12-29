@@ -82,7 +82,7 @@ impl Panel {
     /// The title of the open block: the table gets its own.
     pub fn title(&self) -> String {
         match self.edit {
-            Some(_) => format!(" {}: edit my automatic ", self.selected.name()),
+            Some(_) => format!(" {}: change my automatic ", self.selected.name()),
             None => format!(" {} ", self.selected.name()),
         }
     }
