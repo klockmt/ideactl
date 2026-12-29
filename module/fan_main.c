@@ -4,12 +4,17 @@
  *
  * The controller holds the speed it is asked for and then stops looking at the
  * temperature, and nothing makes it leave that state by itself. So this module
- * reads the temperature every second while a speed is held, reacts to heat
- * (fan_policy.h) and gives the fan back on suspend, shutdown and unload.
+ * reads the temperature every second while it has the fan, reacts to heat
+ * (fan_policy.h) and gives the fan back on suspend, shutdown and unload. It also
+ * runs the user's own automatic mode (fan_curve.h), which returns after a suspend.
  *
  * Files, in the hwmon directory named "ideapad_ec_fan":
  *   fan1_input     speed in rpm
- *   fan1_target    speed to hold in rpm, 0 is automatic
+ *   fan1_target    the speed asked for in rpm; writing 0 is Lenovo's automatic
+ *   temp1_input    temperature of the board, which the curve follows with the CPU's
+ *   temp2_input    another one of the board, only shown
+ *   mode           "automatic", "held" or "curve"; writing "curve" starts it
+ *   curve          the table of fan_curve.h, "rpm:cpu:board" six times
  *   heat_response  "fan" raises the fan when it gets hot, "cpu" slows the CPU
  *   heat_state     "normal", "hot" while it reacts to heat, or "emergency"
  */
@@ -28,12 +33,15 @@
 #include "fan_policy.h"
 
 #define ROUND_DELAY	HZ
+/* In `sent`: the controller is on its own. */
+#define NOTHING_SENT	-1
 
 struct ideapad_fan {
 	struct mutex lock;		/* everything below, and the commands */
 	struct fan_policy policy;
 	int sent;			/* the last policy.speed the controller took */
 	bool closed;			/* going away: take no new speed */
+	bool curve_slept;		/* on the curve before the suspend */
 	struct delayed_work round;
 	struct device *hwmon;
 };
@@ -51,7 +59,7 @@ static int give_back(void)
 		pr_err("the fan did not go back to automatic: %d\n", err);
 		return err;
 	}
-	fan.sent = 0;
+	fan.sent = NOTHING_SENT;
 	fan_policy_release(&fan.policy);
 	cpu_clock_set_percent(100);
 	return 0;
@@ -79,7 +87,7 @@ static void one_round(struct work_struct *work)
 	int err;
 
 	guard(mutex)(&fan.lock);
-	if (!fan.policy.target || fan.closed)
+	if (fan.policy.mode == FAN_AUTOMATIC || fan.closed)
 		return;
 	was_emergency = fan.policy.emergency;
 	now = controller_sample();
@@ -95,18 +103,12 @@ static void one_round(struct work_struct *work)
 
 /* ---- What the user can ask ---- */
 
-static int hold_speed(int rpm)
+/* Starts what the policy was just told, and the rounds that watch it. */
+static int start_policy(void)
 {
 	int err;
 
-	guard(mutex)(&fan.lock);
-	if (fan.closed)
-		return -ESHUTDOWN;
-	if (!rpm)
-		return give_back();
-	if (!controller_sample().sensor_ok)
-		return -EIO;
-	fan_policy_hold(&fan.policy, rpm);
+	lockdep_assert_held(&fan.lock);
 	err = apply_policy();
 	if (err) {
 		give_back();
@@ -116,14 +118,44 @@ static int hold_speed(int rpm)
 	return 0;
 }
 
+static int hold_speed(int rpm)
+{
+	guard(mutex)(&fan.lock);
+	if (fan.closed)
+		return -ESHUTDOWN;
+	if (!controller_sample().sensor_ok)
+		return -EIO;
+	fan_policy_hold(&fan.policy, rpm);
+	return start_policy();
+}
+
+static int follow_curve(void)
+{
+	struct fan_sample now;
+
+	lockdep_assert_held(&fan.lock);
+	if (fan.closed)
+		return -ESHUTDOWN;
+	now = controller_sample();
+	if (!now.sensor_ok)
+		return -EIO;
+	fan_policy_follow_curve(&fan.policy, &now);
+	return start_policy();
+}
+
+static int go_automatic(void)
+{
+	guard(mutex)(&fan.lock);
+	return give_back();
+}
+
 static umode_t fan_is_visible(const void *data, enum hwmon_sensor_types type, u32 attr,
 			      int channel)
 {
-	return attr == hwmon_fan_target ? 0644 : 0444;
+	return type == hwmon_fan && attr == hwmon_fan_target ? 0644 : 0444;
 }
 
-static int fan_read(struct device *dev, enum hwmon_sensor_types type, u32 attr, int channel,
-		    long *value)
+static int read_fan(u32 attr, long *value)
 {
 	int rpm, err;
 
@@ -148,15 +180,88 @@ static int fan_read(struct device *dev, enum hwmon_sensor_types type, u32 attr, 
 	}
 }
 
+static int fan_read(struct device *dev, enum hwmon_sensor_types type, u32 attr, int channel,
+		    long *value)
+{
+	int celsius, err;
+
+	if (type == hwmon_fan)
+		return read_fan(attr, value);
+	err = controller_read_board(channel, &celsius);
+	if (!err)
+		*value = celsius * 1000;
+	return err;
+}
+
 static int fan_write(struct device *dev, enum hwmon_sensor_types type, u32 attr, int channel,
 		     long value)
 {
-	if (attr != hwmon_fan_target)
+	if (type != hwmon_fan || attr != hwmon_fan_target)
 		return -EOPNOTSUPP;
+	if (!value)
+		return go_automatic();
 	if (!fan_policy_accepts(value) || value % 100)
 		return -EINVAL;
 	return hold_speed(value);
 }
+
+static const char * const fan_modes[] = {
+	[FAN_AUTOMATIC] = "automatic",
+	[FAN_HELD] = "held",
+	[FAN_ON_CURVE] = "curve",
+};
+
+static ssize_t mode_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	guard(mutex)(&fan.lock);
+	return sysfs_emit(buf, "%s\n", fan_modes[fan.policy.mode]);
+}
+
+static ssize_t mode_store(struct device *dev, struct device_attribute *attr, const char *buf,
+			  size_t count)
+{
+	int mode = sysfs_match_string(fan_modes, buf);
+	int err = -EINVAL;
+
+	guard(mutex)(&fan.lock);
+	if (mode == FAN_ON_CURVE)
+		err = follow_curve();
+	else if (mode == FAN_AUTOMATIC)
+		err = give_back();
+	return err ?: count;
+}
+static DEVICE_ATTR_RW(mode);
+
+static ssize_t curve_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	const struct fan_level *l;
+	int i, length = 0;
+
+	guard(mutex)(&fan.lock);
+	for (i = 0; i < CURVE_LEVELS; i++) {
+		l = &fan.policy.curve.levels[i];
+		length += sysfs_emit_at(buf, length, "%d:%d:%d%c", l->rpm, l->cpu, l->board,
+					i == CURVE_LEVELS - 1 ? '\n' : ' ');
+	}
+	return length;
+}
+
+/* On the curve already, the new table takes over from its first level that fits. */
+static ssize_t curve_store(struct device *dev, struct device_attribute *attr, const char *buf,
+			   size_t count)
+{
+	struct fan_level levels[CURVE_LEVELS];
+	int err = 0;
+
+	if (!fan_curve_parse(buf, levels))
+		return -EINVAL;
+	guard(mutex)(&fan.lock);
+	memcpy(fan.policy.curve.levels, levels, sizeof(levels));
+	if (fan.policy.mode == FAN_ON_CURVE)
+		err = follow_curve();
+	return err ?: count;
+}
+static DEVICE_ATTR_RW(curve);
 
 static const char * const heat_responses[] = {
 	[HEAT_RAISES_FAN] = "fan",
@@ -191,12 +296,14 @@ static ssize_t heat_state_show(struct device *dev, struct device_attribute *attr
 }
 static DEVICE_ATTR_RO(heat_state);
 
-static struct attribute *heat_attrs[] = {
+static struct attribute *fan_attrs[] = {
 	&dev_attr_heat_response.attr,
 	&dev_attr_heat_state.attr,
+	&dev_attr_mode.attr,
+	&dev_attr_curve.attr,
 	NULL
 };
-ATTRIBUTE_GROUPS(heat);
+ATTRIBUTE_GROUPS(fan);
 
 static const struct hwmon_ops fan_ops = {
 	.is_visible = fan_is_visible,
@@ -206,6 +313,7 @@ static const struct hwmon_ops fan_ops = {
 
 static const struct hwmon_channel_info * const fan_channels[] = {
 	HWMON_CHANNEL_INFO(fan, HWMON_F_INPUT | HWMON_F_TARGET | HWMON_F_MIN | HWMON_F_MAX),
+	HWMON_CHANNEL_INFO(temp, HWMON_T_INPUT, HWMON_T_INPUT),
 	NULL
 };
 
@@ -241,7 +349,7 @@ static int fan_probe(struct platform_device *pdev)
 	if (err)
 		return err;
 	fan.hwmon = hwmon_device_register_with_info(&pdev->dev, "ideapad_ec_fan", NULL, &fan_chip,
-						    heat_groups);
+						    fan_groups);
 	if (IS_ERR(fan.hwmon)) {
 		cpu_clock_stop();
 		return PTR_ERR(fan.hwmon);
@@ -261,19 +369,27 @@ static void fan_shutdown(struct platform_device *pdev)
 	let_go(true);
 }
 
-/* The fan stays automatic after the resume, until the user chooses a speed again. */
+/* A held speed ends here, and the fan is automatic after the resume. The curve comes back. */
 static int fan_suspend(struct device *dev)
 {
+	scoped_guard(mutex, &fan.lock)
+		fan.curve_slept = fan.policy.mode == FAN_ON_CURVE;
 	let_go(false);
 	return 0;
 }
 
-/* Only a fan that could not be given back is still held here, and it must be watched. */
 static int fan_resume(struct device *dev)
 {
+	int err = 0;
+
 	guard(mutex)(&fan.lock);
-	if (fan.policy.target)
+	/* The fan could not be given back before the sleep: it is still held, so watch it. */
+	if (fan.policy.mode != FAN_AUTOMATIC)
 		schedule_delayed_work(&fan.round, 0);
+	else if (fan.curve_slept)
+		err = follow_curve();
+	if (err)
+		pr_warn("the curve did not come back after the sleep: %d\n", err);
 	return 0;
 }
 
@@ -315,6 +431,7 @@ static int __init ideapad_ec_fan_init(void)
 	}
 	mutex_init(&fan.lock);
 	INIT_DELAYED_WORK(&fan.round, one_round);
+	fan.policy.curve = (struct fan_curve){ .levels = DEFAULT_CURVE };
 	fan_policy_release(&fan.policy);
 
 	err = platform_driver_register(&fan_driver);

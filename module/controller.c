@@ -9,14 +9,16 @@
 
 #include "controller.h"
 
-/* Offset in the controller's memory, named as in the DSDT. */
+/* Offsets in the controller's memory, named as in the DSDT. */
 #define EC_RAM_FANS	0x06	/* speed in hundreds of rpm */
+#define EC_RAM_CPUS	0xb1	/* temperatures of the board in Celsius: the one its own */
+#define EC_RAM_CHIS	0xb7	/* tables follow, and one they use only to start the fan */
 /* What FANS holds for any speed below 308 rpm. */
 #define FANS_NEARLY_STOPPED	70
 
 /*
- * Commands read in the firmware, version 1.26. A speed of 0 would stop the fan,
- * it is not automatic: only send_speed() and give_back() may use EC_CMD_FAN.
+ * Commands read in the firmware, version 1.26. A speed of 0 stops the fan, it is
+ * not automatic.
  */
 #define EC_CMD_FAN	0x46
 #define EC_FAN_AUTOMATIC	0x84
@@ -68,17 +70,29 @@ static int read_cpu_celsius(int *celsius)
 	return 0;
 }
 
+int controller_read_board(int sensor, int *celsius)
+{
+	u8 value;
+	int err = ec_read(sensor ? EC_RAM_CHIS : EC_RAM_CPUS, &value);
+
+	if (err)
+		return err;
+	*celsius = value;
+	return value && value < 128 ? 0 : -EIO;
+}
+
 struct fan_sample controller_sample(void)
 {
 	struct fan_sample now = {};
 
-	if (controller_read_rpm(&now.rpm) || read_cpu_celsius(&now.celsius))
+	if (controller_read_rpm(&now.rpm) || read_cpu_celsius(&now.celsius) ||
+	    controller_read_board(0, &now.board))
 		return now;
 	now.sensor_ok = now.celsius > 0 && now.celsius < 128;
 	return now;
 }
 
-/* The policy never asks for less than FAN_MIN_RPM; checked again because 0 stops the fan. */
+/* The policy asks only for steady speeds, or for 0 on the user's curve. Checked again here. */
 int controller_set_speed(int speed)
 {
 	int err = 0;
@@ -88,7 +102,7 @@ int controller_set_speed(int speed)
 		at_full_speed = at_full_speed || !err;
 		return err;
 	}
-	if (WARN_ON_ONCE(!speed || !fan_policy_accepts(speed)))
+	if (WARN_ON_ONCE(speed && !fan_policy_accepts(speed)))
 		return -EINVAL;
 	if (at_full_speed)
 		err = send(EC_CMD_MODE, EC_MODE_NORMAL);

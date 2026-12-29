@@ -1,20 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-/* Runs fan_policy.h as a normal program: no kernel, no root, no fan. */
-#include <stdbool.h>
-#include <stdio.h>
-
+/* Runs fan_policy.h as a normal program. */
+#include "expect.h"
 #include "fan_policy.h"
-
-static int failures;
-
-#define EXPECT(condition)						\
-	do {								\
-		if (!(condition)) {					\
-			printf("FAIL %s:%d: %s\n", __func__, __LINE__,	\
-			       #condition);				\
-			failures++;					\
-		}							\
-	} while (0)
 
 static struct fan_policy holding(int rpm, enum heat_response response)
 {
@@ -33,12 +20,11 @@ static void run(struct fan_policy *p, int rounds, int celsius)
 		fan_policy_step(p, &now);
 }
 
-static void accepts_only_automatic_and_the_measured_range(void)
+static void accepts_only_the_measured_range(void)
 {
-	EXPECT(fan_policy_accepts(0));
 	EXPECT(fan_policy_accepts(1000) && fan_policy_accepts(4700));
 	EXPECT(!fan_policy_accepts(999) && !fan_policy_accepts(4701));
-	EXPECT(!fan_policy_accepts(-1) && !fan_policy_accepts(100));
+	EXPECT(!fan_policy_accepts(-1) && !fan_policy_accepts(0));
 }
 
 static void holds_the_speed_while_it_is_not_hot(void)
@@ -245,6 +231,72 @@ static void after_the_emergency_the_speed_is_a_real_one_again(void)
 	EXPECT(p.speed == 3000);
 }
 
+static struct fan_policy on_curve(int celsius)
+{
+	struct fan_policy p = { .curve = { .levels = DEFAULT_CURVE } };
+	struct fan_sample now = { .sensor_ok = true, .celsius = celsius, .board = 35 };
+
+	fan_policy_release(&p);
+	fan_policy_follow_curve(&p, &now);
+	return p;
+}
+
+static void run_curve(struct fan_policy *p, int rounds, int celsius, int rpm)
+{
+	struct fan_sample now = { .sensor_ok = true, .celsius = celsius, .board = 35, .rpm = rpm };
+
+	while (rounds--)
+		fan_policy_step(p, &now);
+}
+
+static void a_fan_stopped_by_the_curve_is_no_fault(void)
+{
+	struct fan_policy p = on_curve(50);
+
+	run_curve(&p, 600, 50, 0);
+	EXPECT(p.mode == FAN_ON_CURVE && p.speed == 0);
+	EXPECT(!p.emergency && !fan_policy_reacting(&p));
+}
+
+static void a_fan_that_does_not_start_again_gets_full_power(void)
+{
+	struct fan_policy p = on_curve(50);
+
+	run_curve(&p, 60, 70, 0);
+	EXPECT(p.emergency && p.speed == FAN_FULL_SPEED);
+}
+
+static void the_curve_reaches_full_speed_and_stops_again(void)
+{
+	struct fan_policy p = on_curve(50);
+
+	run_curve(&p, 30, 84, 3000);
+	EXPECT(p.speed == FAN_MAX_RPM && !fan_policy_reacting(&p));
+	run_curve(&p, 200, 50, 3000);
+	EXPECT(p.speed == 0);
+}
+
+static void it_never_asks_for_an_unsteady_speed(void)
+{
+	struct fan_policy p = on_curve(50);
+	int second;
+
+	for (second = 0; second < 2000; second++) {
+		run_curve(&p, 1, second % 400 < 200 ? 88 : 48, 3000);
+		EXPECT(!p.speed || fan_policy_accepts(p.speed));
+	}
+}
+
+static void sudden_heat_does_not_wait_for_the_smoothed_temperature(void)
+{
+	struct fan_policy p = on_curve(50);
+
+	run_curve(&p, 1, 90, 0);
+	EXPECT(p.speed >= FAN_MIN_RPM && fan_policy_reacting(&p));
+	run_curve(&p, 14, 90, 3000);
+	EXPECT(p.speed == FAN_MAX_RPM);
+}
+
 static void release_frees_the_cpu_and_keeps_the_answer(void)
 {
 	struct fan_policy p = holding(3000, HEAT_SLOWS_CPU);
@@ -253,11 +305,14 @@ static void release_frees_the_cpu_and_keeps_the_answer(void)
 	fan_policy_release(&p);
 	EXPECT(p.target == 0 && p.speed == 0 && p.clock_percent == 100);
 	EXPECT(p.response == HEAT_SLOWS_CPU && !p.hot && !p.emergency);
+	p = on_curve(90);
+	fan_policy_release(&p);
+	EXPECT(p.mode == FAN_AUTOMATIC && p.curve.levels[0].rpm == 1000);
 }
 
 int main(void)
 {
-	accepts_only_automatic_and_the_measured_range();
+	accepts_only_the_measured_range();
 	holds_the_speed_while_it_is_not_hot();
 	heat_raises_the_fan_to_the_maximum_and_leaves_the_clock();
 	heat_slows_the_cpu_to_the_minimum_and_leaves_the_fan();
@@ -271,7 +326,12 @@ int main(void)
 	a_fan_that_does_not_turn_means_full_speed();
 	a_fan_that_barely_turns_gets_full_power();
 	after_the_emergency_the_speed_is_a_real_one_again();
+	a_fan_stopped_by_the_curve_is_no_fault();
+	a_fan_that_does_not_start_again_gets_full_power();
+	the_curve_reaches_full_speed_and_stops_again();
+	it_never_asks_for_an_unsteady_speed();
+	sudden_heat_does_not_wait_for_the_smoothed_temperature();
 	release_frees_the_cpu_and_keeps_the_answer();
-	printf("fan policy: %s\n", failures ? "FAILED" : "15 tests passed");
+	printf("fan policy: %s\n", failures ? "FAILED" : "20 tests passed");
 	return failures ? 1 : 0;
 }

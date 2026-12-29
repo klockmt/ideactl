@@ -10,12 +10,14 @@ bun x tsc
 bun test
 
 if command -v cc >/dev/null; then
-    policy_test=$(mktemp)
-    cc -Wall -Wextra -Werror -o "$policy_test" module/fan_policy_test.c
-    "$policy_test"
-    rm -f "$policy_test"
+    module_test=$(mktemp)
+    for source in module/*_test.c; do
+        cc -Wall -Wextra -Werror -o "$module_test" "$source"
+        "$module_test"
+    done
+    rm -f "$module_test"
 else
-    echo "cc: not installed, the fan policy test was skipped"
+    echo "cc: not installed, the tests of the kernel module were skipped"
 fi
 
 if command -v shellcheck >/dev/null; then
