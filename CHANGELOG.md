@@ -7,9 +7,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [0.2.0] - 2026-12-28
 
-First public release: a terminal panel for Lenovo IdeaPad laptops on Linux, written for the IdeaPad Slim 3
-15ARP10 (83MM). Open it, look, change what you need, close it. Version 0.1.0 was
-only used on the author's laptop.
+First public release: a terminal panel for Lenovo IdeaPad laptops on Linux, written for the IdeaPad
+Slim 3 15ARP10 (83MM). Open it, look, change what you need, close it. Version 0.1.0 was only used on
+the author's laptop.
 
 ### Added
 
