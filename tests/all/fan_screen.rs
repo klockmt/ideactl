@@ -97,7 +97,7 @@ mod fan_control {
                 "○ My automatic",
                 "Change my automatic",
                 "Hold speed",
-                "○ 3000 rpm",
+                "○ ← 3000 rpm →",
                 "● Raise the fan",
                 "○ Slow the CPU",
                 "Clean the dust for 1 minute",
@@ -108,9 +108,9 @@ mod fan_control {
         terminal.press(&["enter"]);
         terminal.see("Fan on your automatic");
         terminal.press(&["down", "down"]);
-        terminal.see("› ○ 3000 rpm");
+        terminal.see("› ○ ← 3000 rpm →");
         terminal.press(&["left"; 5]);
-        terminal.see("› ○ 1000 rpm");
+        terminal.see("› ○ ← 1000 rpm →");
         terminal.press(&["enter"]);
         terminal.see("Fan held at 1000 rpm");
         let calls = laptop.commands.calls();

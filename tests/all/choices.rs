@@ -221,7 +221,7 @@ mod speed {
         let hold = detail
             .choices()
             .into_iter()
-            .find(|choice| choice.label == "1000 rpm")
+            .find(|choice| choice.label == "← 1000 rpm →")
             .expect("a hold row");
         assert!(matches!(hold.action, Action::Hold(1000)));
     }

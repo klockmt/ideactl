@@ -114,7 +114,7 @@ fn mode_choices(control: &FanControl) -> Vec<Choice> {
 fn hold_choice(control: &FanControl, pick: SpeedPick) -> Choice {
     let rpm = pick.speeds[pick.index];
     Choice {
-        label: format!("{rpm} rpm"),
+        label: format!("← {rpm} rpm →"),
         active: Some(control.mode == FanMode::Held && control.target == rpm),
         action: Action::Hold(rpm),
         note: HOLD_NOTE,
