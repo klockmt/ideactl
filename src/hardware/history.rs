@@ -13,6 +13,40 @@ pub struct CapacityRecord {
 }
 
 /// Adds today's capacity, at most once a day, and returns every record, oldest first.
-pub fn record_capacity(_ports: &Ports, _battery: &Battery) -> Reading<Vec<CapacityRecord>> {
-    todo!()
+pub fn record_capacity(ports: &Ports, battery: &Battery) -> Reading<Vec<CapacityRecord>> {
+    let path = format!("{}/battery.jsonl", ports.state_directory);
+    let text = ports.files.read_text(&path).unwrap_or_default();
+    let mut records = parse_records(&text);
+    if records.iter().any(|record| record.day == ports.today) {
+        return Ok(records);
+    }
+    let added = CapacityRecord {
+        day: ports.today.clone(),
+        full_watt_hours: battery.full_watt_hours,
+        design_watt_hours: battery.design_watt_hours,
+        cycles: battery.cycles,
+    };
+    if !ports.dry_run {
+        let line =
+            serde_json::to_string(&added).map_err(|error| format!("battery history: {error}"))?;
+        ports.files.write_text(&path, &append_line(&text, &line))?;
+    }
+    records.push(added);
+    Ok(records)
+}
+
+fn parse_records(text: &str) -> Vec<CapacityRecord> {
+    text.split('\n')
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect()
+}
+
+/// Keeps the lines this version cannot read: they may come from a newer one.
+fn append_line(text: &str, line: &str) -> String {
+    let separator = if text.is_empty() || text.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    format!("{text}{separator}{line}\n")
 }
