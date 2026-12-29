@@ -1,7 +1,13 @@
 import { setChargeMode } from "../hardware/battery";
 import { supportPage, type BiosRelease } from "../hardware/bios";
 import type { Disk } from "../hardware/disk";
-import { holdFanSpeed, setHeatResponse, type FanControl, type HeatResponse } from "../hardware/fan";
+import {
+  followCurve,
+  holdFanSpeed,
+  setHeatResponse,
+  type FanControl,
+  type HeatResponse,
+} from "../hardware/fan";
 import type { CapacityRecord } from "../hardware/history";
 import { switchProfile } from "../hardware/tuned";
 import type { AppState } from "../state";
@@ -37,8 +43,9 @@ const HEAT_CHOICES: readonly (readonly [HeatResponse, string])[] = [
   ["cpu", "When hot: slow the CPU"],
 ];
 
-const HELD_SPEED_NOTES: readonly Line[] = [
+const CONTROL_NOTES: readonly Line[] = [
   line(""),
+  line("My automatic stops the fan while it is cool, and stays after a reboot.", "muted"),
   line("A held speed stays after this panel closes, until a suspend or a reboot.", "muted"),
   line("Hot is 85 °C. At 100 °C the fan goes to full speed in any case.", "muted"),
 ];
@@ -46,7 +53,9 @@ const HELD_SPEED_NOTES: readonly Line[] = [
 export type Action =
   | { readonly kind: "run"; readonly run: (ports: Ports) => Promise<string> }
   /** Asks first: it is loud and disturbs the cooling. */
-  | { readonly kind: "clean" };
+  | { readonly kind: "clean" }
+  /** Opens the table of the user's automatic mode. */
+  | { readonly kind: "edit-curve" };
 
 export interface Option {
   readonly label: string;
@@ -152,7 +161,7 @@ function fanDetail(state: AppState): Detail {
     action: { kind: "clean" },
   };
   return {
-    lines: [...fanLines(state), ...(fanControl === null ? [] : HELD_SPEED_NOTES)],
+    lines: [...fanLines(state), ...(fanControl === null ? [] : controlLines(fanControl))],
     options: [
       ...(fanControl === null ? [] : [...speedOptions(fanControl), ...heatOptions(fanControl)]),
       ...(canClean ? [clean] : []),
@@ -160,13 +169,21 @@ function fanDetail(state: AppState): Detail {
   };
 }
 
-function speedOptions({ target, minimum, maximum }: FanControl): readonly Option[] {
+function controlLines({ boardCelsius }: FanControl): readonly Line[] {
+  const board = boardCelsius === null ? [] : [field("Board", `${boardCelsius} °C`)];
+  return [...board, ...CONTROL_NOTES];
+}
+
+function speedOptions({ mode, target, minimum, maximum }: FanControl): readonly Option[] {
   const offered = FAN_SPEEDS.filter((rpm) => rpm >= minimum && rpm <= maximum);
-  return [0, ...offered].map((rpm) =>
-    runs(rpm === 0 ? "Automatic" : `${rpm} rpm`, rpm === target, (ports) =>
-      holdFanSpeed(ports, rpm),
+  return [
+    runs("Lenovo automatic", mode === "automatic", (ports) => holdFanSpeed(ports, 0)),
+    runs("My automatic", mode === "curve", (ports) => followCurve(ports)),
+    { label: "Change my automatic", active: null, action: { kind: "edit-curve" } },
+    ...offered.map((rpm) =>
+      runs(`${rpm} rpm`, mode === "held" && rpm === target, (ports) => holdFanSpeed(ports, rpm)),
     ),
-  );
+  ];
 }
 
 function heatOptions({ heatResponse }: FanControl): readonly Option[] {

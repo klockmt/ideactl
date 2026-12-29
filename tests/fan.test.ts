@@ -4,6 +4,7 @@ import {
   FAN_HELPER,
   findFanModule,
   findFanSource,
+  followCurve,
   followFanSpeed,
   holdFanSpeed,
   readFanControl,
@@ -54,9 +55,12 @@ describe("fan control", () => {
   const files = () =>
     new FakeFiles()
       .put(`${MODULE}/name`, "ideapad_ec_fan\n")
+      .put(`${MODULE}/mode`, "curve\n")
+      .put(`${MODULE}/curve`, "1000:65:46 4700:84:56\n")
+      .put(`${MODULE}/temp1_input`, "41000\n")
       .put(`${MODULE}/fan1_target`, "3500\n")
-      .put(`${MODULE}/fan1_min`, "2200\n")
-      .put(`${MODULE}/fan1_max`, "4500\n")
+      .put(`${MODULE}/fan1_min`, "1000\n")
+      .put(`${MODULE}/fan1_max`, "4700\n")
       .put(`${MODULE}/heat_response`, "cpu\n")
       .put(`${MODULE}/heat_state`, "hot\n");
 
@@ -64,9 +68,15 @@ describe("fan control", () => {
     expect(await findFanModule(new FakeFiles())).toBeNull();
     expect(await findFanModule(files())).toBe(MODULE);
     expect(await readFanControl(files(), MODULE)).toEqual({
+      mode: "curve",
       target: 3500,
-      minimum: 2200,
-      maximum: 4500,
+      minimum: 1000,
+      maximum: 4700,
+      curve: [
+        { rpm: 1000, cpu: 65, board: 46 },
+        { rpm: 4700, cpu: 84, board: 56 },
+      ],
+      boardCelsius: 41,
       heatResponse: "cpu",
       heatState: "hot",
     });
@@ -80,12 +90,16 @@ describe("fan control", () => {
     const ports = fakePorts();
     ports.commands.answer("pkexec", "");
     expect(await holdFanSpeed(ports, 3500)).toBe("Fan held at 3500 rpm");
-    expect(await holdFanSpeed(ports, 0)).toBe("Fan on automatic");
+    expect(await holdFanSpeed(ports, 0)).toBe("Fan on Lenovo's automatic");
     expect(await setHeatResponse(ports, "cpu")).toBe("Heat slows the CPU");
+    expect(await followCurve(ports)).toBe("Fan on your automatic");
+    await followCurve(ports, [{ rpm: 1000, cpu: 65, board: 46 }]);
     expect(ports.commands.calls).toEqual([
       `pkexec ${FAN_HELPER} target 3500`,
       `pkexec ${FAN_HELPER} target 0`,
       `pkexec ${FAN_HELPER} heat cpu`,
+      `pkexec ${FAN_HELPER} curve`,
+      `pkexec ${FAN_HELPER} curve 1000:65:46`,
     ]);
   });
 });

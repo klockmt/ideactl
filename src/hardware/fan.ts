@@ -1,5 +1,6 @@
 import { applyChange } from "../system/change";
 import type { FileStore, LineStream, Ports } from "../system/ports";
+import { formatCurve, parseCurve, type FanLevel } from "./fan-curve";
 import { TESTED_PRODUCT } from "./machine";
 import { findHwmon, readNumber } from "./sensors";
 
@@ -32,12 +33,18 @@ export async function canCleanFan(files: FileStore, product: string): Promise<bo
 /** What to do when the CPU gets hot while a speed is held. */
 export type HeatResponse = "fan" | "cpu";
 
+/** Lenovo's automatic control, one speed held, or the user's own automatic mode. */
+export type FanMode = "automatic" | "held" | "curve";
+
 /** The speed selector, which only the kernel module of ideactl-fan-dkms offers. */
 export interface FanControl {
-  /** The speed held in rpm, or 0 for automatic. */
+  readonly mode: FanMode;
+  /** The speed asked for in rpm. On the user's curve, 0 is a stopped fan. */
   readonly target: number;
   readonly minimum: number;
   readonly maximum: number;
+  readonly curve: readonly FanLevel[];
+  readonly boardCelsius: number | null;
   readonly heatResponse: HeatResponse;
   readonly heatState: "normal" | "hot" | "emergency";
 }
@@ -51,28 +58,42 @@ export async function readFanControl(
   files: FileStore,
   directory: string,
 ): Promise<FanControl | null> {
-  const [target, minimum, maximum, response, state] = await Promise.all([
-    readNumber(files, `${directory}/fan1_target`),
-    readNumber(files, `${directory}/fan1_min`),
-    readNumber(files, `${directory}/fan1_max`),
-    files.readText(`${directory}/heat_response`),
-    files.readText(`${directory}/heat_state`),
-  ]);
-  if (target === null || minimum === null || maximum === null) return null;
-  const heatState = state?.trim();
+  const word = async (name: string) => (await files.readText(`${directory}/${name}`))?.trim() ?? "";
+  const number = (name: string) => readNumber(files, `${directory}/${name}`);
+  const [target, minimum, maximum, board] = await Promise.all(
+    ["fan1_target", "fan1_min", "fan1_max", "temp1_input"].map(number),
+  );
+  const [mode, table, response, state] = await Promise.all(
+    ["mode", "curve", "heat_response", "heat_state"].map(word),
+  );
+  const curve = parseCurve(table ?? "");
+  if (target == null || minimum == null || maximum == null || curve === null) return null;
   return {
+    mode: mode === "held" || mode === "curve" ? mode : "automatic",
     target,
     minimum,
     maximum,
-    heatResponse: response?.trim() === "cpu" ? "cpu" : "fan",
-    heatState: heatState === "hot" || heatState === "emergency" ? heatState : "normal",
+    curve,
+    boardCelsius: board == null ? null : board / 1000,
+    heatResponse: response === "cpu" ? "cpu" : "fan",
+    heatState: state === "hot" || state === "emergency" ? state : "normal",
   };
 }
 
 /** Holds a speed, also after the panel closes. 0 gives the fan back to the automatic control. */
 export function holdFanSpeed(ports: Ports, rpm: number): Promise<string> {
   const command = ["pkexec", FAN_HELPER, "target", String(rpm)];
-  return applyChange(ports, command, rpm === 0 ? "Fan on automatic" : `Fan held at ${rpm} rpm`);
+  return applyChange(
+    ports,
+    command,
+    rpm === 0 ? "Fan on Lenovo's automatic" : `Fan held at ${rpm} rpm`,
+  );
+}
+
+/** Runs the user's automatic mode, also after a suspend or a reboot. */
+export function followCurve(ports: Ports, levels: readonly FanLevel[] = []): Promise<string> {
+  const table = levels.length === 0 ? [] : [formatCurve(levels)];
+  return applyChange(ports, ["pkexec", FAN_HELPER, "curve", ...table], "Fan on your automatic");
 }
 
 export function setHeatResponse(ports: Ports, response: HeatResponse): Promise<string> {

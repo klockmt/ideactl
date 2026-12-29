@@ -1,10 +1,19 @@
 import { createMemo, createSignal, type Accessor } from "solid-js";
-import { startCleaning, type Cleaning } from "../hardware/fan";
+import { followCurve, startCleaning, type Cleaning } from "../hardware/fan";
 import { attempt, type Reading } from "../hardware/reading";
 import { Monitor } from "../monitor";
 import { EMPTY_STATE, type AppState } from "../state";
 import type { Ports } from "../system/ports";
 import { BLOCKS, COLUMNS, type BlockName } from "./blocks";
+import {
+  changeValue,
+  editCurve,
+  EDITOR_HELP,
+  editorLines,
+  moveRow,
+  nextColumn,
+  type CurveEdit,
+} from "./curve-editor";
 import { detailOf, type Action, type Detail } from "./details";
 import { line, type Line } from "./lines";
 
@@ -33,7 +42,13 @@ export function createPanel(ports: Ports, quit: () => void): Panel {
   const [cursor, setCursor] = createSignal(0);
   const [asking, setAsking] = createSignal(false);
   const [message, setMessage] = createSignal<Line | null>(null);
-  const detail = createMemo(() => detailOf(selected(), state()));
+  const [edit, setEdit] = createSignal<CurveEdit | null>(null);
+  const detail = createMemo<Detail>(() => {
+    const table = edit();
+    return table === null
+      ? detailOf(selected(), state())
+      : { lines: editorLines(table), options: [] };
+  });
   const publish = (change: Partial<AppState>) => void setState((now) => ({ ...now, ...change }));
   const monitor = new Monitor(ports, publish);
   let cleaning: Cleaning | null = null;
@@ -72,9 +87,27 @@ export function createPanel(ports: Ports, quit: () => void): Panel {
 
   async function perform(action: Action): Promise<void> {
     if (action.kind === "clean") return clean();
+    if (action.kind === "edit-curve") return startEdit();
     setMessage(line("working…", "muted"));
     report(await attempt(() => action.run(ports)));
     await monitor.refreshBattery();
+  }
+
+  function startEdit(): void {
+    const { fanControl } = state();
+    if (fanControl === null) return;
+    setEdit(editCurve(fanControl));
+    setMessage(line(EDITOR_HELP, "muted"));
+  }
+
+  function endEdit(): void {
+    setEdit(null);
+    setMessage(null);
+  }
+
+  function saveEdit({ levels }: CurveEdit): void {
+    endEdit();
+    void perform({ kind: "run", run: (to) => followCurve(to, levels) });
   }
 
   async function clean(): Promise<void> {
@@ -118,8 +151,24 @@ export function createPanel(ports: Ports, quit: () => void): Panel {
     escape: goBack,
   };
 
+  function pressInEditor(key: string, table: CurveEdit): void {
+    const { fanControl } = state();
+    if (key === "escape" || fanControl === null) return endEdit();
+    if (key === "return") return saveEdit(table);
+    const change: Readonly<Record<string, () => CurveEdit>> = {
+      up: () => moveRow(table, -1),
+      down: () => moveRow(table, 1),
+      tab: () => nextColumn(table),
+      left: () => changeValue(table, -1, fanControl),
+      right: () => changeValue(table, 1, fanControl),
+    };
+    setEdit(change[key]?.() ?? table);
+  }
+
   function press(key: string): void {
     if (key === "q") return quit();
+    const table = edit();
+    if (table !== null) return pressInEditor(key, table);
     const block = BLOCKS[Number(key) - 1];
     if (!opened() && block !== undefined) return open(block);
     (opened() ? detailKeys : overviewKeys)[key]?.();

@@ -239,12 +239,16 @@ describe("cleaning", () => {
   });
 });
 
-describe("held fan speed", () => {
+describe("fan control", () => {
   const MODULE = "/sys/class/hwmon/hwmon9";
-  function laptopWithModule(target: string, heatState = "normal"): FakePorts {
+  const TABLE = "1000:65:46 1800:70:48 2500:74:50 3300:78:52 4000:81:54 4700:84:56";
+  function laptopWithModule(mode: string, target: string, heatState = "normal"): FakePorts {
     const ports = fakeLaptop();
     ports.files
       .put(`${MODULE}/name`, "ideapad_ec_fan\n")
+      .put(`${MODULE}/mode`, mode)
+      .put(`${MODULE}/curve`, TABLE)
+      .put(`${MODULE}/temp1_input`, "41000\n")
       .put(`${MODULE}/fan1_input`, "2100\n")
       .put(`${MODULE}/fan1_target`, target)
       .put(`${MODULE}/fan1_min`, "1000\n")
@@ -255,28 +259,61 @@ describe("held fan speed", () => {
     return ports;
   }
 
-  test("offers the speeds and the two answers to heat", async () => {
-    const ports = laptopWithModule("0");
+  test("offers the automatics, the speeds and the two answers to heat", async () => {
+    const ports = laptopWithModule("automatic", "0");
     const { mockInput, see } = await show(ports);
-    await see("Mode      automatic");
+    await see("Mode      Lenovo automatic");
     mockInput.pressKey("4");
-    const frame = await see("When hot: slow the CPU");
-    expect(frame).toContain("› ● Automatic");
-    expect(frame).toContain("● When hot: raise the fan");
+    const frame = await see("› ● Lenovo automatic");
+    for (const text of ["○ My automatic", "Change my automatic", "○ 4700 rpm"]) {
+      expect(frame).toContain(text);
+    }
     mockInput.pressArrow("down");
+    await see("› ○ My automatic");
+    mockInput.pressEnter();
+    await see("Fan on your automatic");
+    for (const _ of [1, 2]) mockInput.pressArrow("down");
     await see("› ○ 1000 rpm");
     mockInput.pressEnter();
     await see("Fan held at 1000 rpm");
+    expect(ports.commands.calls).toContain(`pkexec ${FAN_HELPER} curve`);
     expect(ports.commands.calls).toContain(`pkexec ${FAN_HELPER} target 1000`);
   });
 
-  test("shows the held speed and the reaction to heat", async () => {
-    const { see } = await show(laptopWithModule("3500", "hot"));
-    expect(await see("hot, raising the fan")).toContain("held at 3500 rpm");
+  test("changes the table and uses it, or leaves it alone", async () => {
+    const ports = laptopWithModule("automatic", "0");
+    const { mockInput, see } = await show(ports);
+    await see("Lenovo automatic");
+    mockInput.pressKey("4");
+    await see("› ● Lenovo automatic");
+    for (const _ of [1, 2]) mockInput.pressArrow("down");
+    await see("› Change my automatic");
+    mockInput.pressEnter();
+    await see("[65 °C]");
+    mockInput.pressArrow("left");
+    await see("[64 °C]");
+    mockInput.pressEscape();
+    await see("› Change my automatic");
+    expect(ports.commands.calls.join()).not.toContain("curve");
+    mockInput.pressEnter();
+    await see("[65 °C]");
+    mockInput.pressArrow("left");
+    await see("[64 °C]");
+    mockInput.pressEnter();
+    await see("Fan on your automatic");
+    const table = TABLE.replace("1000:65", "1000:64");
+    expect(ports.commands.calls).toContain(`pkexec ${FAN_HELPER} curve ${table}`);
+  });
+
+  test("shows what the fan is doing and the reaction to heat", async () => {
+    const held = await show(laptopWithModule("held", "3500", "hot"));
+    expect(await held.see("hot, raising the fan")).toContain("held at 3500 rpm");
+    const stopped = await show(laptopWithModule("curve", "0"));
+    await stopped.see("my automatic, stopped");
   });
 
   test("reads the speed from the module, without the root helper", async () => {
-    const ports = laptopWithModule("0");
+    const ports = laptopWithModule("automatic", "0");
     const { see } = await show(ports);
     await see("Speed     2100 rpm");
     expect(ports.commands.streams).toHaveLength(0);

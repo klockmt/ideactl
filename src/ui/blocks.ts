@@ -112,8 +112,11 @@ export function fanLines(state: AppState): readonly Line[] {
 
 function fanMode({ cleaningLeft, fanControl }: AppState): string {
   if (cleaningLeft !== null) return `cleaning, ${cleaningLeft} s left`;
-  const target = fanControl?.target ?? 0;
-  return target === 0 ? "automatic" : `held at ${target} rpm`;
+  if (fanControl === null) return "automatic";
+  const { mode, target } = fanControl;
+  if (mode === "automatic") return "Lenovo automatic";
+  if (mode === "held") return `held at ${target} rpm`;
+  return target === 0 ? "my automatic, stopped" : `my automatic, ${target} rpm`;
 }
 
 function heatLines({ heatState, heatResponse }: FanControl): readonly Line[] {
