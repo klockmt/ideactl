@@ -4,19 +4,21 @@ A terminal panel for Lenovo IdeaPad laptops on Linux, in the spirit of Lenovo Va
 look, change what you need, close it. Nothing stays running.
 
 ```
-╭─ 1 Performance ──────────────────────╮╭─ 3 Battery ──────────────────────────╮
-│ Profile   Balanced                   ││ Charge    97 %, full                 │
-│ CPU       47 °C, 3.2 GHz             ││ Capacity  101 %, 50.7 of 50.0 Wh     │
-│ Graphics  46 °C                      ││ Cycles    64                         │
-│ Power     7.4 W                      ││ Mode      Fast                       │
-│ Limits    33 W peak, 33 W, 90 °C     │╰──────────────────────────────────────╯
-╰──────────────────────────────────────╯╭─ 4 Fan ──────────────────────────────╮
-╭─ 2 Health ───────────────────────────╮│ Speed     2100 rpm                   │
-│ Battery   OK, 101 %                  ││ Mode      automatic                  │
-│ Disk      OK, 20 % worn              │╰──────────────────────────────────────╯
-╰──────────────────────────────────────╯╭─ 5 Firmware ─────────────────────────╮
-                                        │ Installed QBCN29WW                   │
-                                        │ Latest    QBCN32WW is out            │
+ ideactl  IdeaPad Slim 3 15ARP10
+╭─ › 1 Performance ────────────────────╮╭─ 3 Battery ──────────────────────────╮
+│ Profile    Gaming-mode               ││ Charge     ████████ 97 %             │
+│ CPU        █████░░░ 63 °C, 4.6 GHz   ││ State      Full                      │
+│ Graphics   58 °C                     ││ Capacity   101 %, 50.7 of 50.0 Wh    │
+│ Power      11.4 W                    ││ Cycles     64                        │
+│ Limits     54 W peak, 35 W, 90 °C    ││ Mode       Fast                      │
+╰──────────────────────────────────────╯╰──────────────────────────────────────╯
+╭─ 2 Health ───────────────────────────╮╭─ 4 Fan ──────────────────────────────╮
+│ Battery    OK, 101 %                 ││ Speed      ███░░░░░ 1800 rpm         │
+│ Disk       OK, 20 % worn             ││ Mode       My automatic, 1800 rpm    │
+╰──────────────────────────────────────╯╰──────────────────────────────────────╯
+                                        ╭─ 5 Firmware ─────────────────────────╮
+                                        │ Installed  QBCN29WW                  │
+                                        │ Latest     QBCN32WW is out           │
                                         ╰──────────────────────────────────────╯
 ```
 
@@ -70,7 +72,10 @@ down.
 ## Use
 
 `ideactl` opens the panel. Arrows or the mouse select, Enter opens or applies, Esc goes back, `q`
-quits. `DRY_RUN=1 ideactl` shows the command behind each change instead of running it.
+quits. `1` to `5` open a block directly. The keys that work now are listed at the bottom; the line
+above them says what the last change did, and it goes away with the next key. On the Fan block,
+Left and Right pick a held speed and Enter holds it. `DRY_RUN=1 ideactl` shows the command behind
+each change instead of running it.
 
 ## Good to know
 
