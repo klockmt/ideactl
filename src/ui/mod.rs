@@ -1,6 +1,13 @@
 pub mod blocks;
 pub mod curve_editor;
 pub mod details;
+pub mod fan_detail;
+pub mod footer;
+pub mod hints;
 pub mod lines;
+pub mod model;
+pub mod opened;
 pub mod panel;
+pub mod rows;
 pub mod screen;
+pub mod styled;

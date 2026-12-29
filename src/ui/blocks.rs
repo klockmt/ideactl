@@ -1,4 +1,4 @@
-use super::lines::{Line, Tone, field, line, loading};
+use super::lines::{Line, Tone, field, line, loading, metered, sentence};
 use crate::hardware::battery::{Battery, capacity_percent};
 use crate::hardware::bios::BiosCheck;
 use crate::hardware::disk::Disk;
@@ -8,6 +8,11 @@ use crate::hardware::power::{PowerReading, PowerState};
 use crate::hardware::sensors::Temperatures;
 use crate::state::AppState;
 use crate::system::ports::Reading;
+
+/// The fastest speed the fan takes, when the kernel module does not say.
+const FAN_SCALE_RPM: u32 = 4700;
+/// The scale of the CPU meter: the module's own limit is 100 °C.
+const CPU_SCALE_CELSIUS: f64 = 100.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Block {
@@ -88,7 +93,12 @@ fn temperature_lines(temperatures: &Temperatures) -> Vec<Line> {
     let mut lines = Vec::new();
     if let Some(celsius) = temperatures.cpu_celsius {
         let text = format!("{} °C{clock}", celsius.round());
-        lines.push(field("CPU", text, Tone::Normal));
+        lines.push(metered(
+            "CPU",
+            celsius / CPU_SCALE_CELSIUS,
+            text,
+            Tone::Normal,
+        ));
     }
     if let Some(celsius) = temperatures.gpu_celsius {
         let text = format!("{} °C", celsius.round());
@@ -126,9 +136,13 @@ fn battery_summary(state: &AppState) -> Vec<Line> {
     }
 }
 
-/// The charge, capacity, cycles and charge mode of the battery.
+/// The charge, its state, capacity, cycles and charge mode of the battery.
 pub fn battery_lines(battery: &Battery) -> Vec<Line> {
-    let mut lines = vec![charge_line(battery), capacity_line(battery)];
+    let mut lines = vec![
+        charge_line(battery),
+        state_line(battery),
+        capacity_line(battery),
+    ];
     lines.extend(
         battery
             .cycles
@@ -143,13 +157,22 @@ pub fn battery_lines(battery: &Battery) -> Vec<Line> {
 }
 
 fn charge_line(battery: &Battery) -> Line {
+    let percent = format!("{} %", battery.percent.round());
+    metered("Charge", battery.percent / 100.0, percent, Tone::Normal)
+}
+
+/// Kept apart from the charge: with the watts it is too long for a column of a 80-column screen.
+fn state_line(battery: &Battery) -> Line {
     let flow = if battery.watts > 0.0 {
         format!(", {:.1} W", battery.watts)
     } else {
         String::new()
     };
-    let text = format!("{} %, {}{flow}", battery.percent.round(), battery.state);
-    field("Charge", text, Tone::Normal)
+    field(
+        "State",
+        format!("{}{flow}", sentence(battery.state)),
+        Tone::Normal,
+    )
 }
 
 fn capacity_line(battery: &Battery) -> Line {
@@ -213,7 +236,11 @@ pub fn fan_lines(state: &AppState) -> Vec<Line> {
     let Some(source) = &state.fan_source else {
         return vec![loading()];
     };
-    let mut lines = vec![speed_line(source, state.fan_speed)];
+    let scale = state
+        .fan_control
+        .as_ref()
+        .map_or(FAN_SCALE_RPM, |control| control.maximum);
+    let mut lines = vec![speed_line(source, state.fan_speed, scale)];
     // Without the helper or the module nothing here knows or changes the mode.
     if state.can_clean || state.fan_control.is_some() {
         lines.push(field("Mode", fan_mode(state), Tone::Normal));
@@ -224,28 +251,33 @@ pub fn fan_lines(state: &AppState) -> Vec<Line> {
     lines
 }
 
-fn speed_line(source: &FanSource, speed: Option<u32>) -> Line {
+fn speed_line(source: &FanSource, speed: Option<u32>, scale: u32) -> Line {
     match source {
         FanSource::Missing(reason) => line(reason, Tone::Muted),
-        FanSource::Kernel(_) | FanSource::Helper => {
-            let speed = speed.map_or("reading…".to_owned(), |rpm| format!("{rpm} rpm"));
-            field("Speed", speed, Tone::Normal)
-        }
+        FanSource::Kernel(_) | FanSource::Helper => match speed {
+            Some(rpm) => metered(
+                "Speed",
+                f64::from(rpm) / f64::from(scale),
+                format!("{rpm} rpm"),
+                Tone::Normal,
+            ),
+            None => field("Speed", "reading…", Tone::Muted),
+        },
     }
 }
 
 fn fan_mode(state: &AppState) -> String {
     if let Some(seconds) = state.cleaning_left {
-        return format!("cleaning, {seconds} s left");
+        return format!("Cleaning, {seconds} s left");
     }
     let Some(control) = &state.fan_control else {
-        return "automatic".to_owned();
+        return "Automatic".to_owned();
     };
     match control.mode {
         FanMode::Automatic => "Lenovo automatic".to_owned(),
-        FanMode::Held => format!("held at {} rpm", control.target),
-        FanMode::Curve if control.target == 0 => "my automatic, stopped".to_owned(),
-        FanMode::Curve => format!("my automatic, {} rpm", control.target),
+        FanMode::Held => format!("Held at {} rpm", control.target),
+        FanMode::Curve if control.target == 0 => "My automatic, stopped".to_owned(),
+        FanMode::Curve => format!("My automatic, {} rpm", control.target),
     }
 }
 
@@ -257,14 +289,14 @@ fn heat_lines(control: &FanControl) -> Vec<Line> {
             hot_reaction(control.heat_response),
             Tone::Attention,
         )],
-        HeatState::Emergency => vec![field("Heat", "emergency, full speed", Tone::Attention)],
+        HeatState::Emergency => vec![field("Heat", "Emergency, full speed", Tone::Attention)],
     }
 }
 
 fn hot_reaction(response: HeatResponse) -> &'static str {
     match response {
-        HeatResponse::Fan => "hot, raising the fan",
-        HeatResponse::Cpu => "hot, slowing the CPU",
+        HeatResponse::Fan => "Hot, raising the fan",
+        HeatResponse::Cpu => "Hot, slowing the CPU",
     }
 }
 

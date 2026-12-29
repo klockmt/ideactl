@@ -1,7 +1,12 @@
 use super::blocks::{Block, COLUMNS, summary_of};
-use super::details::Choice;
-use super::lines::{Line, Tone, line};
+use super::footer::Footer;
+use super::hints::hints_for;
+use super::model::Group;
+use super::opened::{Opened, framed};
 use super::panel::{Key, News, Panel};
+use super::rows::{Row, rows_of};
+use super::styled::{row_spans, spans};
+use crate::state::AppState;
 use crate::system::ports::Ports;
 use opentui::prelude::*;
 use std::cell::{Cell, RefCell};
@@ -12,9 +17,6 @@ use std::sync::Arc;
 /// Below this width the two columns would cut their text, so the blocks go one under the other.
 const TWO_COLUMNS_WIDTH: u16 = 76;
 const PAGE_ROWS: f64 = 5.0;
-
-const OVERVIEW_HELP: &str = "arrows move   Enter opens   1-5 open directly   q quits";
-const DETAIL_HELP: &str = "arrows move   Enter applies   Esc goes back   q quits";
 
 /// The terminal's own palette, so the panel follows its light or dark theme.
 pub fn options() -> AppOptions {
@@ -50,11 +52,10 @@ struct Screen {
     overview: View,
     columns: Vec<View>,
     summaries: Vec<Summary>,
-    opened: View,
-    choices: View,
-    labels: RefCell<Vec<Text>>,
-    lines: Text,
-    footer: Text,
+    opened: Opened,
+    /// One per line of the choice list, kept between drawings.
+    slots: RefCell<Vec<RowSlot>>,
+    footer: Footer,
     /// What the last drawing showed: whether a block was open, and which one was selected.
     shown: Cell<Option<(bool, Block)>>,
     /// The overview is back but has no layout yet, so the selected block cannot be scrolled to.
@@ -63,16 +64,20 @@ struct Screen {
 
 struct Summary {
     block: Block,
+    number: usize,
     frame: View,
     lines: Text,
 }
 
+/// One line of the choice list, with the choice it shows and the mouse press that chooses it.
+struct RowSlot {
+    view: View,
+    text: Text,
+    choice: Rc<Cell<Option<usize>>>,
+}
+
 impl Screen {
     fn new(app: &App, panel: Panel) -> Self {
-        let summaries = Block::ALL
-            .map(|block| Summary::new(app, block))
-            .into_iter()
-            .collect();
         let screen = Self {
             app: app.clone(),
             panel: RefCell::new(panel),
@@ -80,13 +85,10 @@ impl Screen {
             scroll: ScrollBox::new(app).grow(1.0),
             overview: View::new(app),
             columns: COLUMNS.iter().map(|_| View::new(app).column()).collect(),
-            summaries,
-            opened: framed(app).border_color(app.theme().accent).visible(false),
-            // An empty row between the choices and the lines below.
-            choices: View::new(app).column().padding_edge(Edge::Bottom, 1),
-            labels: RefCell::default(),
-            lines: Text::new(app, ""),
-            footer: Text::new(app, ""),
+            summaries: Block::ALL.map(|block| Summary::new(app, block)).into(),
+            opened: Opened::new(app),
+            slots: RefCell::default(),
+            footer: Footer::new(app),
             shown: Cell::new(None),
             reveals_selected: Cell::new(false),
         };
@@ -95,15 +97,36 @@ impl Screen {
     }
 
     fn place(&self) {
+        let app = &self.app;
+        app.root()
+            .child(&self.header())
+            .child(&self.scroll)
+            .child(&self.footer.view);
+        self.place_columns();
+        self.scroll.child(&self.overview).child(&self.opened.view);
+    }
+
+    /// The title and the model, and a row for the warning of a dry run.
+    fn header(&self) -> View {
         let (app, theme) = (&self.app, self.app.theme());
-        let header = View::new(app).row().shrink(0.0).padding_x(1).gap(2);
-        header
-            .child(&Text::new(app, "ideactl").fg(theme.accent))
+        let title = View::new(app)
+            .row()
+            .gap(2)
+            .child(&Text::new(app, "ideactl").fg(theme.accent).bold())
             .child(&self.model);
+        let header = View::new(app)
+            .column()
+            .shrink(0.0)
+            .padding_x(1)
+            .child(&title);
         if self.panel.borrow().dry_run() {
             let warning = Text::new(app, "DRY_RUN: nothing will be changed").fg(theme.warning);
             header.add(&warning);
         }
+        header
+    }
+
+    fn place_columns(&self) {
         for (column, blocks) in self.columns.iter().zip(COLUMNS) {
             for summary in self
                 .summaries
@@ -114,10 +137,6 @@ impl Screen {
             }
             self.overview.add(column);
         }
-        self.opened.child(&self.choices).child(&self.lines);
-        self.scroll.child(&self.overview).child(&self.opened);
-        let footer = View::new(app).shrink(0.0).padding_x(1).child(&self.footer);
-        app.root().child(&header).child(&self.scroll).child(&footer);
     }
 
     fn listen(self: &Rc<Self>, app: &App) {
@@ -125,14 +144,11 @@ impl Screen {
             let block = summary.block;
             self.on_press(&summary.frame, move |panel| panel.open(block));
         }
-        let screen = Rc::clone(self);
-        app.on_key(move |cx, key| screen.key(cx, key));
-        let screen = Rc::clone(self);
-        app.on_message(move |_, Parcel(news)| {
-            if let Some(news) = news.take() {
-                screen.change(|panel| panel.receive(news));
-            }
-        });
+        self.listen_app(app);
+    }
+
+    fn listen_app(self: &Rc<Self>, app: &App) {
+        self.listen_input(app);
         let screen = Rc::clone(self);
         app.on_resize(move |_, _, _| screen.draw());
         let screen = Rc::clone(self);
@@ -142,6 +158,17 @@ impl Screen {
                 // block.
                 let screen = Rc::clone(&screen);
                 cx.app().defer(move |_| screen.scroll_to_selected());
+            }
+        });
+    }
+
+    fn listen_input(self: &Rc<Self>, app: &App) {
+        let screen = Rc::clone(self);
+        app.on_key(move |cx, key| screen.key(cx, key));
+        let screen = Rc::clone(self);
+        app.on_message(move |_, Parcel(news)| {
+            if let Some(news) = news.take() {
+                screen.change(|panel| panel.receive(news));
             }
         });
     }
@@ -192,25 +219,27 @@ impl Screen {
                 .map_or("", |machine| &machine.model),
         );
         self.overview.visible(!panel.opened);
-        self.opened.visible(panel.opened);
+        self.opened.view.visible(panel.opened);
         if panel.opened {
             self.draw_opened(&panel);
         } else {
             self.draw_overview(&panel);
         }
-        let help = if panel.opened {
-            DETAIL_HELP
-        } else {
-            OVERVIEW_HELP
-        };
-        let help = line(help, Tone::Muted);
-        self.footer.set_text(spans(std::slice::from_ref(
-            panel.message.as_ref().unwrap_or(&help),
-        )));
+        self.footer
+            .draw(panel.message.as_ref(), &hints_for(panel.context()));
         self.follow_selection((panel.opened, panel.selected));
     }
 
     fn draw_overview(&self, panel: &Panel) {
+        self.set_column_layout();
+        let theme = self.app.theme();
+        for summary in &self.summaries {
+            let selected = summary.block == panel.selected;
+            summary.draw(selected, &panel.state, theme);
+        }
+    }
+
+    fn set_column_layout(&self) {
         let wide = self.app.size().0 >= TWO_COLUMNS_WIDTH;
         self.overview.direction(if wide {
             FlexDirection::Row
@@ -220,54 +249,62 @@ impl Screen {
         for column in &self.columns {
             column.width(Length::percent(if wide { 50.0 } else { 100.0 }));
         }
-        let theme = self.app.theme();
-        for Summary {
-            block,
-            frame,
-            lines,
-        } in &self.summaries
-        {
-            frame.border_color(if *block == panel.selected {
-                theme.accent
-            } else {
-                theme.muted
-            });
-            lines.set_text(spans(&summary_of(*block, &panel.state)));
-        }
     }
 
     fn draw_opened(self: &Rc<Self>, panel: &Panel) {
         let detail = panel.detail();
-        self.opened.title(format!(" {} ", panel.selected.name()));
-        self.match_labels(detail.choices.len());
-        let cursor = panel.cursor_in(&detail.choices);
-        for (index, (label, choice)) in self.labels.borrow().iter().zip(&detail.choices).enumerate()
-        {
-            let current = index == cursor;
-            let theme = self.app.theme();
-            label.set_text(choice_text(choice, current));
-            label.fg(if current {
-                theme.accent
-            } else {
-                theme.foreground
-            });
-        }
-        self.choices.visible(!detail.choices.is_empty());
-        self.lines.set_text(spans(&detail.lines));
+        let opened = &self.opened;
+        opened.view.title(panel.title());
+        opened.readings.set_text(spans(&detail.readings));
+        let asking = !detail.question.is_empty();
+        opened.question.set_text(spans(&detail.question));
+        opened.question.visible(asking);
+        let choices = detail.choices();
+        let cursor = panel.cursor_in(&choices);
+        let below = !asking && !detail.groups.is_empty();
+        opened.readings.padding_edge(Edge::Bottom, u16::from(below));
+        opened.rows.visible(below);
+        self.draw_rows(&detail.groups, cursor);
+        let note = choices.get(cursor).map_or("", |choice| choice.note);
+        opened.note.set_text(note);
+        opened.note_box.visible(!asking && !choices.is_empty());
+        opened.after.set_text(spans(&detail.after));
+        opened.after.visible(!detail.after.is_empty());
     }
 
-    /// Keeps one label per choice.
-    fn match_labels(self: &Rc<Self>, count: usize) {
-        let mut labels = self.labels.borrow_mut();
-        while labels.len() > count {
-            labels.pop().inspect(Widget::detach);
+    /// Keeps one row per line of the choice list, and fills them in.
+    fn draw_rows(self: &Rc<Self>, groups: &[Group], cursor: usize) {
+        let rows = rows_of(groups, cursor);
+        self.match_slots(rows.len());
+        let theme = self.app.theme();
+        for (slot, row) in self.slots.borrow().iter().zip(&rows) {
+            slot.show(row, theme);
         }
-        for index in labels.len()..count {
-            let label = Text::new(&self.app, "");
-            self.on_press(&label, move |panel| panel.choose(index));
-            self.choices.add(&label);
-            labels.push(label);
+    }
+
+    fn match_slots(self: &Rc<Self>, count: usize) {
+        let mut slots = self.slots.borrow_mut();
+        while slots.len() > count {
+            slots.pop().inspect(|slot| slot.view.detach());
         }
+        while slots.len() < count {
+            let slot = self.new_slot();
+            self.opened.rows.add(&slot.view);
+            slots.push(slot);
+        }
+    }
+
+    fn new_slot(self: &Rc<Self>) -> RowSlot {
+        let text = Text::new(&self.app, "");
+        let view = View::new(&self.app).row().child(&text);
+        let choice = Rc::new(Cell::new(None));
+        let target = Rc::clone(&choice);
+        self.on_press(&view, move |panel| {
+            if let Some(index) = target.get() {
+                panel.choose(index);
+            }
+        });
+        RowSlot { view, text, choice }
     }
 
     /// Scrolls only when the selection moved: the values redraw every second, and the user may have
@@ -304,46 +341,40 @@ impl Summary {
             .unwrap_or(0)
             + 1;
         let lines = Text::new(app, "");
-        let title = format!(" {number} {} ", block.name());
         Self {
             block,
-            frame: framed(app).title(title).child(&lines),
+            number,
+            frame: framed(app)
+                .title(summary_title(number, block.name(), false))
+                .child(&lines),
             lines,
         }
     }
+
+    fn draw(&self, selected: bool, state: &AppState, theme: Theme) {
+        self.frame
+            .border_color(if selected { theme.accent } else { theme.muted });
+        self.frame
+            .title(summary_title(self.number, self.block.name(), selected));
+        self.lines.set_text(spans(&summary_of(self.block, state)));
+    }
 }
 
-fn framed(app: &App) -> View {
-    View::new(app)
-        .column()
-        .border(BorderStyle::Rounded)
-        .padding_x(1)
-        .shrink(0.0)
+impl RowSlot {
+    fn show(&self, row: &Row, theme: Theme) {
+        self.choice.set(row.choice);
+        let background = if row.highlighted {
+            theme.highlight_bg
+        } else {
+            Color::TRANSPARENT
+        };
+        self.view.bg(background);
+        self.text.set_text(row_spans(row, theme));
+    }
 }
 
-fn choice_text(choice: &Choice, current: bool) -> String {
-    let mark = match choice.active {
-        None => "",
-        Some(true) => "● ",
-        Some(false) => "○ ",
-    };
-    format!("{} {mark}{}", if current { "›" } else { " " }, choice.label)
-}
-
-fn spans(lines: &[Line]) -> Vec<Span<'static>> {
-    let theme = Theme::terminal();
-    let color = |tone| match tone {
-        Tone::Normal => theme.foreground,
-        Tone::Muted => theme.muted,
-        Tone::Good => theme.success,
-        Tone::Attention => theme.warning,
-    };
-    let rows = lines
-        .iter()
-        .enumerate()
-        .map(|(index, Line { text, tone })| {
-            let separator = if index == 0 { "" } else { "\n" };
-            Span::styled(format!("{separator}{text}"), Style::new().fg(color(*tone)))
-        });
-    rows.collect()
+/// The number and name of a block in its frame. The selected one has a `›` before it.
+fn summary_title(number: usize, name: &str, selected: bool) -> String {
+    let marker = if selected { "› " } else { "" };
+    format!(" {marker}{number} {name} ")
 }

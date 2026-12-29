@@ -46,12 +46,13 @@ fn table_is_none_when_it_is_not_one() {
 
 #[test]
 fn editor_starts_on_the_temperature_that_starts_the_fan() {
-    let lines = CurveEdit::new(&control()).lines();
+    let lines = CurveEdit::new(&control()).lines(None);
     let chosen = lines
         .iter()
         .find(|line| line.text.starts_with('›'))
         .map_or("", |line| line.text.as_str());
-    assert!(chosen.contains("1000 rpm    [65 °C]"));
+    assert!(chosen.contains("1000 rpm"), "{chosen}");
+    assert!(chosen.contains("[65 °C"), "{chosen}");
 }
 
 #[test]
@@ -90,4 +91,46 @@ fn editor_stops_at_the_first_and_the_last_level() {
     let mut last = CurveEdit::new(&control());
     last.move_row(99);
     assert_eq!(last.row, 5);
+}
+
+fn text_of(lines: &[ideactl::ui::lines::Line]) -> Vec<&str> {
+    lines.iter().map(|line| line.text.as_str()).collect()
+}
+
+#[test]
+fn marks_the_level_the_fan_is_on_now() {
+    let lines = CurveEdit::new(&control()).lines(Some(2100));
+    let marked: Vec<&str> = text_of(&lines)
+        .into_iter()
+        .filter(|text| text.ends_with("in use"))
+        .collect();
+    assert_eq!(marked.len(), 1);
+    assert!(marked[0].contains("1800 rpm"), "{}", marked[0]);
+}
+
+#[test]
+fn marks_no_level_when_the_fan_is_stopped_or_not_measured() {
+    for speed in [Some(0), None] {
+        let lines = CurveEdit::new(&control()).lines(speed);
+        assert!(!text_of(&lines).iter().any(|text| text.contains("in use")));
+    }
+}
+
+/// The column of a text, counted in characters: the table has `›` and `°`, which are not one byte.
+fn column_of(text: &str, needle: &str) -> Option<usize> {
+    text.find(needle).map(|byte| text[..byte].chars().count())
+}
+
+#[test]
+fn brackets_only_the_chosen_cell_and_lines_the_cells_under_their_headers() {
+    let lines = CurveEdit::new(&control()).lines(None);
+    let header = lines[0].text.as_str();
+    let chosen = lines[1].text.as_str();
+    assert_eq!(
+        column_of(chosen, "[65 °C"),
+        column_of(header, "CPU from").map(|at| at - 1)
+    );
+    assert_eq!(column_of(chosen, "1000 rpm"), column_of(header, "Speed"));
+    assert_eq!(column_of(chosen, "46 °C"), column_of(header, "Board from"));
+    assert_eq!(chosen.matches('[').count(), 1);
 }

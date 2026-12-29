@@ -2,12 +2,16 @@
 
 mod battery;
 mod bios;
+mod choices;
 mod curve_editor;
 mod fakes;
 mod fan;
+mod fan_screen;
 mod health;
 mod helper;
 mod packaging;
 mod performance;
 mod screen;
 mod system;
+mod terminal;
+mod text;

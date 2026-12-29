@@ -5,9 +5,8 @@ use crate::hardware::fan_curve::FanLevel;
 /// The same limits as fan_curve.h, which refuses anything else.
 const CPU_LIMITS: (u32, u32) = (40, 85);
 const BOARD_LIMITS: (u32, u32) = (30, 70);
-
-pub const EDITOR_HELP: &str =
-    "↑↓ level   Tab column   ←→ change   Enter saves and uses it   Esc cancels";
+/// The widest value in a cell is "1000 rpm", so the text of a cell is ten wide.
+const CELL_TEXT_WIDTH: usize = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Column {
@@ -102,13 +101,14 @@ impl CurveEdit {
         *column.value_of_mut(level) = moved.max(minimum).min(maximum);
     }
 
-    pub fn lines(&self) -> Vec<Line> {
-        let mut lines = header_lines();
-        lines.extend(
-            self.levels.iter().enumerate().map(|(index, level)| {
-                level_line(level, (index == self.row).then_some(self.column))
-            }),
-        );
+    /// The table as the screen shows it. `speed` is the fan's speed while the table is in use.
+    pub fn lines(&self, speed: Option<u32>) -> Vec<Line> {
+        let in_use = speed.and_then(|rpm| self.levels.iter().rposition(|level| level.rpm <= rpm));
+        let mut lines = vec![header_line()];
+        lines.extend(self.levels.iter().enumerate().map(|(index, level)| {
+            let chosen = (index == self.row).then_some(self.column);
+            level_line(level, chosen, in_use == Some(index))
+        }));
         lines.extend(footer_lines());
         lines
     }
@@ -129,11 +129,13 @@ impl CurveEdit {
     }
 }
 
-fn header_lines() -> Vec<Line> {
-    vec![
-        line("    Speed        CPU from   or board from", Tone::Muted),
-        line("    stopped      below that", Tone::Muted),
-    ]
+fn header_line() -> Line {
+    let cells = [
+        cell("Speed", false),
+        cell("CPU from", false),
+        cell("Board from", false),
+    ];
+    line(format!("  {}", cells.concat()), Tone::Muted)
 }
 
 fn footer_lines() -> Vec<Line> {
@@ -150,22 +152,27 @@ fn footer_lines() -> Vec<Line> {
     ]
 }
 
-fn level_line(level: &FanLevel, chosen: Option<Column>) -> Line {
-    let cell = |column: Column, text: String| {
-        if chosen == Some(column) {
-            format!("[{text}]")
-        } else {
-            format!(" {text} ")
-        }
-    };
+/// A cell of the table: the text left-aligned, the chosen one in brackets. All cells are as wide.
+fn cell(text: &str, chosen: bool) -> String {
+    let body = format!("{text:<w$}", w = CELL_TEXT_WIDTH);
+    if chosen {
+        format!("[{body}]")
+    } else {
+        format!(" {body} ")
+    }
+}
+
+/// One level: the chosen one has `›`, the level in use says so in words.
+fn level_line(level: &FanLevel, chosen: Option<Column>, in_use: bool) -> Line {
     let cells = [
-        cell(Column::Rpm, format!("{} rpm", level.rpm)),
-        cell(Column::Cpu, format!("{} °C", level.cpu)),
-        cell(Column::Board, format!("{} °C", level.board)),
+        cell(&format!("{} rpm", level.rpm), chosen == Some(Column::Rpm)),
+        cell(&format!("{} °C", level.cpu), chosen == Some(Column::Cpu)),
+        cell(
+            &format!("{} °C", level.board),
+            chosen == Some(Column::Board),
+        ),
     ];
-    let (mark, tone) = match chosen {
-        None => (" ", Tone::Normal),
-        Some(_) => ("›", Tone::Good),
-    };
-    line(format!("{mark}  {}", cells.join("   ")), tone)
+    let mark = if chosen.is_some() { '›' } else { ' ' };
+    let now = if in_use { "  in use" } else { "" };
+    line(format!("{mark} {}{now}", cells.concat()), Tone::Normal)
 }
