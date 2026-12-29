@@ -4,10 +4,21 @@
 set -eu
 cd "$(dirname "$0")"
 
-bun install --frozen-lockfile --silent
-bun x prettier --check --log-level warn .
-bun x tsc
-bun test
+scripts/fetch-opentui
+cargo fmt --check
+cargo clippy --quiet --locked --all-targets -- --deny warnings
+cargo test --quiet --locked
+
+if command -v cc >/dev/null; then
+    module_test=$(mktemp)
+    for source in module/*_test.c; do
+        cc -Wall -Wextra -Werror -o "$module_test" "$source"
+        "$module_test"
+    done
+    rm -f "$module_test"
+else
+    echo "cc: not installed, the tests of the kernel module were skipped"
+fi
 
 if command -v shellcheck >/dev/null; then
     git ls-files -co --exclude-standard | xargs grep -lE '^#!/bin/(ba)?sh' | xargs shellcheck

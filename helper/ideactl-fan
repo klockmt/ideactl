@@ -1,8 +1,11 @@
 #!/bin/bash
-# The only part of ideactl that runs as root, through pkexec. It takes one word and no other input
-# that reaches the hardware:
-#   ideactl-fan rpm    print the fan speed every second until nobody reads it
-#   ideactl-fan clean  spin the fan to blow dust out for a minute, then back to automatic
+# The only part of ideactl that runs as root, through pkexec. Nothing else reaches the hardware:
+#   ideactl-fan rpm             print the fan speed every second until nobody reads it
+#   ideactl-fan clean           spin the fan to blow dust out for a minute, then back to automatic
+#   ideactl-fan target RPM      hold a speed, 0 is automatic (needs the kernel module)
+#   ideactl-fan heat fan|cpu    when it gets hot: raise the fan, or slow the CPU
+#   ideactl-fan curve [TABLE]   run the user's own automatic mode, with a new table if given
+#   ideactl-fan restore         bring that mode back; udev calls it when the module loads
 # Under "clean", the line "cancel" on the input ends it early. DRY_RUN=1 only tells what it would do.
 set -euo pipefail
 export PATH=/usr/bin
@@ -25,10 +28,18 @@ if [[ $EUID -ne 0 ]]; then
 fi
 readonly EC_RAM=$root/sys/kernel/debug/ec/ec0/io
 readonly FAN_MODE=$root/sys/bus/platform/devices/VPC2004:00/fan_mode
+# In /etc because the module may load before other file systems are there. The second file only
+# exists while the mode is the user's choice.
+readonly CONFIG=$root/etc/ideactl
+readonly SAVED_CURVE=$CONFIG/fan-curve CURVE_CHOSEN=$CONFIG/fan-curve-chosen
 
 fail() {
     echo "ideactl-fan: $1" >&2
     exit 1
+}
+
+usage() {
+    fail "usage: ideactl-fan rpm | clean | target RPM | heat fan|cpu | curve [TABLE] | restore"
 }
 
 check_machine() {
@@ -53,14 +64,62 @@ follow_rpm() {
     while print_rpm; do sleep 1; done
 }
 
-cpu_celsius() {
+# Prints the hwmon directory of a kernel driver. The numbers change between boots.
+hwmon_of() {
     local name
     for name in "$root"/sys/class/hwmon/hwmon*/name; do
-        [[ $(<"$name") == k10temp ]] || continue
-        echo $(($(<"${name%/name}/temp1_input") / 1000))
+        [[ $(<"$name") == "$1" ]] || continue
+        echo "${name%/name}"
         return
     done
-    fail "no CPU temperature, so cleaning is not safe"
+    return 1
+}
+
+cpu_celsius() {
+    local sensor
+    sensor=$(hwmon_of k10temp) || fail "no CPU temperature, so cleaning is not safe"
+    echo $(($(<"$sensor/temp1_input") / 1000))
+}
+
+# One change at a time: a held speed and the cleaning would fight over the fan.
+lock_fan() {
+    exec 9>"${root:-/run}/ideactl-fan.lock"
+    flock -n 9 || fail "already cleaning"
+}
+
+# The module checks the range and watches the temperature. Here only the form is checked.
+write_module() {
+    local module
+    module=$(hwmon_of ideapad_ec_fan) || fail "needs the kernel module of the ideactl-fan-dkms package"
+    if [[ ${DRY_RUN:-} == 1 ]]; then
+        echo "DRY_RUN: would write $2 to $module/$1"
+        return
+    fi
+    lock_fan
+    echo "$2" >"$module/$1" || fail "the kernel module refused $2"
+}
+
+hold_speed() {
+    write_module fan1_target "$1"
+    [[ ${DRY_RUN:-} == 1 ]] || rm -f "$CURVE_CHOSEN"
+}
+
+# Saves only what the module accepted, so what is saved can always be brought back.
+follow_curve() {
+    [[ -z $1 ]] || write_module curve "$1"
+    write_module mode curve
+    [[ ${DRY_RUN:-} != 1 ]] || return 0
+    mkdir -p "$CONFIG"
+    if [[ -n $1 ]]; then
+        echo "$1" >"$SAVED_CURVE.new"
+        mv "$SAVED_CURVE.new" "$SAVED_CURVE"
+    fi
+    touch "$CURVE_CHOSEN"
+}
+
+restore_curve() {
+    [[ ! -e $SAVED_CURVE ]] || write_module curve "$(<"$SAVED_CURVE")"
+    [[ ! -e $CURVE_CHOSEN ]] || write_module mode curve
 }
 
 restore_automatic() {
@@ -77,15 +136,17 @@ wait_second() {
 }
 
 clean_dust() {
-    local celsius left
+    local celsius left module
+    if module=$(hwmon_of ideapad_ec_fan) && [[ $(<"$module/mode") != automatic ]]; then
+        fail "set the fan to Lenovo's automatic first"
+    fi
     celsius=$(cpu_celsius)
     ((celsius < MAX_START_CELSIUS)) || fail "the CPU is at $celsius °C, wait until it is below $MAX_START_CELSIUS °C"
     if [[ ${DRY_RUN:-} == 1 ]]; then
         echo "DRY_RUN: would write $CLEANING to $FAN_MODE for $clean_seconds s, then $AUTOMATIC"
         return
     fi
-    exec 9>"${root:-/run}/ideactl-fan.lock"
-    flock -n 9 || fail "already cleaning"
+    lock_fan
     # Closing the app or its terminal must not leave the fan in cleaning mode.
     trap '' HUP INT PIPE
     trap 'exit 1' TERM
@@ -99,10 +160,20 @@ clean_dust() {
     done
 }
 
-[[ $# -eq 1 ]] || fail "usage: ideactl-fan rpm|clean"
 check_machine
-case $1 in
+case "$*" in
 rpm) follow_rpm ;;
 clean) clean_dust ;;
-*) fail "usage: ideactl-fan rpm|clean" ;;
+"heat fan" | "heat cpu") write_module heat_response "$2" ;;
+curve) follow_curve "" ;;
+restore) restore_curve ;;
+*)
+    if [[ $# -eq 2 && $1 == target && $2 =~ ^[0-9]{1,4}$ ]]; then
+        hold_speed "$2"
+    elif [[ $# -eq 2 && $1 == curve && $2 =~ ^[0-9:\ ]{1,100}$ ]]; then
+        follow_curve "$2"
+    else
+        usage
+    fi
+    ;;
 esac
