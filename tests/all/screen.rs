@@ -212,7 +212,11 @@ mod open_block {
         let other = row_of(&frame, "○ My automatic");
         let capture = terminal.0.render();
         let theme = Theme::terminal();
-        assert_eq!(capture.cell(60, chosen).unwrap().bg, theme.highlight_bg);
+        let blank = capture.cell(60, chosen).unwrap();
+        assert_eq!(blank.bg, theme.accent);
+        let text_column = column_in(&frame, chosen, "Lenovo");
+        let letter = capture.cell(text_column, chosen).unwrap();
+        assert_eq!(letter.fg, Color::BLACK);
         assert_eq!(capture.cell(60, other).unwrap().bg, Color::TRANSPARENT);
     }
 

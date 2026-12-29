@@ -1,6 +1,8 @@
 use crate::fakes::FakeMachine;
 use crate::terminal::*;
 use ideactl::hardware::fan::FAN_HELPER;
+use opentui::style::Color;
+use opentui::theme::Theme;
 
 mod cleaning {
     use super::*;
@@ -211,6 +213,21 @@ mod fan_control {
         terminal.press(&["4", "down", "enter"]);
         terminal.see("Fan: edit my automatic");
         assert!(!terminal.0.text().contains("in use"));
+    }
+
+    #[test]
+    fn brackets_the_chosen_cell_and_highlights_it_in_the_accent() {
+        let laptop = laptop_with_module("automatic", "0", "normal");
+        let terminal = Terminal::show(&laptop);
+        terminal.see("Mode       Lenovo automatic");
+        terminal.press(&["4", "down", "down", "enter"]);
+        let frame = terminal.see("[65 °C]");
+        let row = row_of(&frame, "[65 °C]");
+        let column = column_in(&frame, row, "[65 °C]");
+        let capture = terminal.0.render();
+        let cell = capture.cell(column, row).unwrap();
+        assert_eq!(cell.bg, Theme::terminal().accent);
+        assert_eq!(cell.fg, Color::BLACK);
     }
 
     #[test]

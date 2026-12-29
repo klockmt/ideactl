@@ -3,22 +3,27 @@ use super::lines::{Line, Tone};
 use super::rows::Row;
 use opentui::prelude::*;
 
-/// The lines of a text, each in the color of its tone.
+/// The style of a tone, in the terminal's own colors so that it follows the user's palette.
+fn style_of(tone: Tone, theme: Theme) -> Style {
+    match tone {
+        Tone::Normal => Style::new().fg(theme.foreground),
+        Tone::Muted => Style::new().fg(theme.muted),
+        Tone::Accent => Style::new().fg(theme.accent),
+        Tone::Good => Style::new().fg(theme.success),
+        Tone::Attention => Style::new().fg(theme.warning),
+        Tone::Selected => Style::new().fg(Color::BLACK).bg(theme.accent).bold(),
+    }
+}
+
+/// The pieces of the lines, one per line of the screen, each in the style of its tone.
 pub fn spans(lines: &[Line]) -> Vec<Span<'static>> {
     let theme = Theme::terminal();
-    let color = |tone| match tone {
-        Tone::Normal => theme.foreground,
-        Tone::Muted => theme.muted,
-        Tone::Accent => theme.accent,
-        Tone::Good => theme.success,
-        Tone::Attention => theme.warning,
-    };
     let rows = lines.iter().enumerate().flat_map(|(index, line)| {
         let separator = if index == 0 { "" } else { "\n" };
         line.pieces.iter().enumerate().map(move |(at, piece)| {
             let lead = if at == 0 { separator } else { "" };
             let text = format!("{lead}{}", piece.text);
-            Span::styled(text, Style::new().fg(color(piece.tone)))
+            Span::styled(text, style_of(piece.tone, theme))
         })
     });
     rows.collect()
@@ -40,15 +45,17 @@ pub fn hint_spans(hints: &[Hint]) -> Vec<Span<'static>> {
     spans
 }
 
-/// The name of a group in bold, then the choice. The highlighted row has the theme's highlight.
+/// The name of a group in bold, then the choice. The highlighted row is in the selected tone.
 pub fn row_spans(row: &Row, theme: Theme) -> Vec<Span<'static>> {
-    let base = if row.highlighted {
-        Style::new().fg(theme.highlight_fg).bold()
+    let tone = if row.highlighted {
+        Tone::Selected
     } else {
-        Style::new()
+        Tone::Normal
     };
+    let style = style_of(tone, theme);
+    let name = if row.highlighted { style } else { style.bold() };
     vec![
-        Span::styled(row.name.clone(), base.bold()),
-        Span::styled(row.text.clone(), base),
+        Span::styled(row.name.clone(), name),
+        Span::styled(row.text.clone(), style),
     ]
 }

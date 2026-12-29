@@ -7,6 +7,8 @@ pub enum Tone {
     Accent,
     Good,
     Attention,
+    /// The chosen row or cell: black on the accent, in bold.
+    Selected,
 }
 
 /// A run of text in one tone. A line is made of pieces, so a label and its value can differ.

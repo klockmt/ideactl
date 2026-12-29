@@ -1,12 +1,12 @@
-use super::lines::{Line, Tone, line};
+use super::lines::{Line, Piece, Tone, line, piece};
 use crate::hardware::fan::FanControl;
 use crate::hardware::fan_curve::FanLevel;
 
 /// The same limits as fan_curve.h, which refuses anything else.
 const CPU_LIMITS: (u32, u32) = (40, 85);
 const BOARD_LIMITS: (u32, u32) = (30, 70);
-/// The widest value in a cell is "1000 rpm", so the text of a cell is ten wide.
-const CELL_TEXT_WIDTH: usize = 10;
+/// The widest value in a cell is "1000 rpm": with a space or a bracket either side it is 12 wide.
+const CELL_WIDTH: usize = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Column {
@@ -131,12 +131,9 @@ impl CurveEdit {
 }
 
 fn header_line() -> Line {
-    let cells = [
-        cell("Speed", false),
-        cell("CPU from", false),
-        cell("Board from", false),
-    ];
-    line(format!("  {}", cells.concat()), Tone::Muted)
+    let mut pieces = vec![piece("  ", Tone::Muted)];
+    pieces.extend(["Speed", "CPU from", "Board from"].map(|text| cell(text, false, Tone::Muted)));
+    Line { pieces }
 }
 
 fn footer_lines() -> Vec<Line> {
@@ -153,27 +150,41 @@ fn footer_lines() -> Vec<Line> {
     ]
 }
 
-/// A cell of the table: the text left-aligned, the chosen one in brackets. All cells are as wide.
-fn cell(text: &str, chosen: bool) -> String {
-    let body = format!("{text:<w$}", w = CELL_TEXT_WIDTH);
-    if chosen {
-        format!("[{body}]")
+/// A cell of the table, as wide as every other. The chosen one is bracketed around its value and
+/// highlighted; the others keep one space before the value, so the values line up.
+fn cell(text: &str, chosen: bool, tone: Tone) -> Piece {
+    let (shown, tone) = if chosen {
+        (format!("[{text}]"), Tone::Selected)
     } else {
-        format!(" {body} ")
-    }
+        (format!(" {text}"), tone)
+    };
+    piece(format!("{shown:<w$}", w = CELL_WIDTH), tone)
 }
 
-/// One level: the chosen one has `›`, the level in use says so in words.
+/// One level: the chosen one has `›`, and the level the fan is on says so with the mark of a
+/// choice in use.
 fn level_line(level: &FanLevel, chosen: Option<Column>, in_use: bool) -> Line {
-    let cells = [
-        cell(&format!("{} rpm", level.rpm), chosen == Some(Column::Rpm)),
-        cell(&format!("{} °C", level.cpu), chosen == Some(Column::Cpu)),
+    let mark = if chosen.is_some() { '›' } else { ' ' };
+    let mut pieces = vec![piece(format!("{mark} "), Tone::Normal)];
+    pieces.extend([
+        cell(
+            &format!("{} rpm", level.rpm),
+            chosen == Some(Column::Rpm),
+            Tone::Normal,
+        ),
+        cell(
+            &format!("{} °C", level.cpu),
+            chosen == Some(Column::Cpu),
+            Tone::Normal,
+        ),
         cell(
             &format!("{} °C", level.board),
             chosen == Some(Column::Board),
+            Tone::Normal,
         ),
-    ];
-    let mark = if chosen.is_some() { '›' } else { ' ' };
-    let now = if in_use { "  in use" } else { "" };
-    line(format!("{mark} {}{now}", cells.concat()), Tone::Normal)
+    ]);
+    if in_use {
+        pieces.push(piece("● in use", Tone::Normal));
+    }
+    Line { pieces }
 }

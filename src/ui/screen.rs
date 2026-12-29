@@ -364,7 +364,7 @@ impl RowSlot {
     fn show(&self, row: &Row, theme: Theme) {
         self.choice.set(row.choice);
         let background = if row.highlighted {
-            theme.highlight_bg
+            theme.accent
         } else {
             Color::TRANSPARENT
         };
