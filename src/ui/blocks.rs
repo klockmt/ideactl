@@ -1,5 +1,13 @@
-use super::lines::Line;
+use super::lines::{Line, Tone, field, line, loading};
+use crate::hardware::battery::{Battery, capacity_percent};
+use crate::hardware::bios::BiosCheck;
+use crate::hardware::disk::Disk;
+use crate::hardware::fan::{FanControl, FanMode, FanSource, HeatResponse, HeatState};
+use crate::hardware::health::{Problems, battery_problems, disk_problems};
+use crate::hardware::power::{PowerReading, PowerState};
+use crate::hardware::sensors::Temperatures;
 use crate::state::AppState;
+use crate::system::ports::Reading;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Block {
@@ -38,6 +46,250 @@ pub const COLUMNS: [&[Block]; 2] = [
 ];
 
 /// The few lines each block shows on the main screen.
-pub fn summary_of(_block: Block, _state: &AppState) -> Vec<Line> {
-    todo!()
+pub fn summary_of(block: Block, state: &AppState) -> Vec<Line> {
+    match block {
+        Block::Performance => performance_summary(state),
+        Block::Battery => battery_summary(state),
+        Block::Health => health_summary(state),
+        Block::Fan => fan_lines(state),
+        Block::Firmware => firmware_summary(state),
+    }
+}
+
+fn performance_summary(state: &AppState) -> Vec<Line> {
+    let mut lines = vec![profile_line(state)];
+    lines.extend(sensor_lines(state));
+    lines
+}
+
+fn profile_line(state: &AppState) -> Line {
+    match (&state.profile, &state.profiles) {
+        (Some(profile), _) => field("Profile", profile, Tone::Good),
+        (None, None) => loading(),
+        (None, Some(Ok(_))) => line("No active profile", Tone::Attention),
+        (None, Some(Err(_))) => line("TuneD is not running", Tone::Attention),
+    }
+}
+
+/// Temperatures and power, as the Performance block and its details show them.
+pub fn sensor_lines(state: &AppState) -> Vec<Line> {
+    let Some(temperatures) = &state.temperatures else {
+        return Vec::new();
+    };
+    let mut lines = temperature_lines(temperatures);
+    lines.extend(power_lines(state.power.as_ref()));
+    lines
+}
+
+fn temperature_lines(temperatures: &Temperatures) -> Vec<Line> {
+    let clock = temperatures
+        .cpu_gigahertz
+        .map_or(String::new(), |ghz| format!(", {ghz:.1} GHz"));
+    let mut lines = Vec::new();
+    if let Some(celsius) = temperatures.cpu_celsius {
+        let text = format!("{} °C{clock}", celsius.round());
+        lines.push(field("CPU", text, Tone::Normal));
+    }
+    if let Some(celsius) = temperatures.gpu_celsius {
+        let text = format!("{} °C", celsius.round());
+        lines.push(field("Graphics", text, Tone::Normal));
+    }
+    lines
+}
+
+fn power_lines(power: Option<&PowerState>) -> Vec<Line> {
+    match power {
+        None | Some(PowerState::Unavailable) => Vec::new(),
+        Some(PowerState::Applying) => vec![field("Power", "reading the limits…", Tone::Muted)],
+        Some(PowerState::Measured(reading)) => measured_power_lines(reading),
+    }
+}
+
+fn measured_power_lines(reading: &PowerReading) -> Vec<Line> {
+    let limits = format!(
+        "{} W peak, {} W, {} °C",
+        reading.peak_limit.round(),
+        reading.sustained_limit.round(),
+        reading.temperature_limit.round(),
+    );
+    vec![
+        field("Power", format!("{:.1} W", reading.watts), Tone::Normal),
+        field("Limits", limits, Tone::Normal),
+    ]
+}
+
+fn battery_summary(state: &AppState) -> Vec<Line> {
+    match &state.battery {
+        None => vec![loading()],
+        Some(Ok(battery)) => battery_lines(battery),
+        Some(Err(reason)) => vec![line(reason, Tone::Attention)],
+    }
+}
+
+/// The charge, capacity, cycles and charge mode of the battery.
+pub fn battery_lines(battery: &Battery) -> Vec<Line> {
+    let mut lines = vec![charge_line(battery), capacity_line(battery)];
+    lines.extend(
+        battery
+            .cycles
+            .map(|cycles| field("Cycles", cycles.to_string(), Tone::Normal)),
+    );
+    lines.extend(
+        battery
+            .charge_mode
+            .map(|mode| field("Mode", mode, Tone::Normal)),
+    );
+    lines
+}
+
+fn charge_line(battery: &Battery) -> Line {
+    let flow = if battery.watts > 0.0 {
+        format!(", {:.1} W", battery.watts)
+    } else {
+        String::new()
+    };
+    let text = format!("{} %, {}{flow}", battery.percent.round(), battery.state);
+    field("Charge", text, Tone::Normal)
+}
+
+fn capacity_line(battery: &Battery) -> Line {
+    let capacity = capacity_text(battery.full_watt_hours, battery.design_watt_hours);
+    let energy = format!(
+        "{:.1} of {:.1} Wh",
+        battery.full_watt_hours, battery.design_watt_hours
+    );
+    field("Capacity", format!("{capacity}, {energy}"), Tone::Normal)
+}
+
+/// The share of the factory capacity that is left, rounded down as the screen shows it.
+pub fn capacity_text(full_watt_hours: f64, design_watt_hours: f64) -> String {
+    format!(
+        "{} %",
+        capacity_percent(full_watt_hours, design_watt_hours).floor()
+    )
+}
+
+fn health_summary(state: &AppState) -> Vec<Line> {
+    let (Some(battery), Some(disks)) = (&state.battery, &state.disks) else {
+        return vec![loading()];
+    };
+    let mut lines = vec![match battery {
+        Ok(battery) => battery_verdict(battery),
+        Err(reason) => field("Battery", reason, Tone::Attention),
+    }];
+    match disks {
+        Ok(disks) => lines.extend(disks.iter().map(disk_verdict)),
+        Err(reason) => lines.push(field("Disk", reason, Tone::Attention)),
+    }
+    lines
+}
+
+pub fn battery_verdict(battery: &Battery) -> Line {
+    let number = capacity_text(battery.full_watt_hours, battery.design_watt_hours);
+    verdict("Battery", battery_problems(battery), number)
+}
+
+pub fn disk_verdict(disk: &Disk) -> Line {
+    verdict(
+        "Disk",
+        disk_problems(disk),
+        format!("{} % worn", disk.percent_used),
+    )
+}
+
+fn verdict(label: &str, problems: Problems, number: String) -> Line {
+    if problems.is_empty() {
+        return field(label, format!("OK, {number}"), Tone::Good);
+    }
+    field(
+        label,
+        format!("Attention: {}", problems.join(", ")),
+        Tone::Attention,
+    )
+}
+
+/// The speed, the mode and the heat reaction of the fan.
+pub fn fan_lines(state: &AppState) -> Vec<Line> {
+    let Some(source) = &state.fan_source else {
+        return vec![loading()];
+    };
+    let mut lines = vec![speed_line(source, state.fan_speed)];
+    // Without the helper or the module nothing here knows or changes the mode.
+    if state.can_clean || state.fan_control.is_some() {
+        lines.push(field("Mode", fan_mode(state), Tone::Normal));
+    }
+    if let Some(control) = &state.fan_control {
+        lines.extend(heat_lines(control));
+    }
+    lines
+}
+
+fn speed_line(source: &FanSource, speed: Option<u32>) -> Line {
+    match source {
+        FanSource::Missing(reason) => line(reason, Tone::Muted),
+        FanSource::Kernel(_) | FanSource::Helper => {
+            let speed = speed.map_or("reading…".to_owned(), |rpm| format!("{rpm} rpm"));
+            field("Speed", speed, Tone::Normal)
+        }
+    }
+}
+
+fn fan_mode(state: &AppState) -> String {
+    if let Some(seconds) = state.cleaning_left {
+        return format!("cleaning, {seconds} s left");
+    }
+    let Some(control) = &state.fan_control else {
+        return "automatic".to_owned();
+    };
+    match control.mode {
+        FanMode::Automatic => "Lenovo automatic".to_owned(),
+        FanMode::Held => format!("held at {} rpm", control.target),
+        FanMode::Curve if control.target == 0 => "my automatic, stopped".to_owned(),
+        FanMode::Curve => format!("my automatic, {} rpm", control.target),
+    }
+}
+
+fn heat_lines(control: &FanControl) -> Vec<Line> {
+    match control.heat_state {
+        HeatState::Normal => Vec::new(),
+        HeatState::Hot => vec![field(
+            "Heat",
+            hot_reaction(control.heat_response),
+            Tone::Attention,
+        )],
+        HeatState::Emergency => vec![field("Heat", "emergency, full speed", Tone::Attention)],
+    }
+}
+
+fn hot_reaction(response: HeatResponse) -> &'static str {
+    match response {
+        HeatResponse::Fan => "hot, raising the fan",
+        HeatResponse::Cpu => "hot, slowing the CPU",
+    }
+}
+
+fn firmware_summary(state: &AppState) -> Vec<Line> {
+    let Some(machine) = &state.machine else {
+        return vec![loading()];
+    };
+    vec![
+        field("Installed", &machine.bios_version, Tone::Normal),
+        latest_line(state.bios.as_ref()),
+    ]
+}
+
+/// Compares the installed BIOS with the newest release Lenovo published.
+pub fn latest_line(bios: Option<&Reading<BiosCheck>>) -> Line {
+    match bios {
+        None => field("Latest", "asking Lenovo…", Tone::Muted),
+        Some(Err(_)) => field("Latest", "could not check", Tone::Attention),
+        Some(Ok(check)) => match check.newer.last() {
+            None => field("Latest", "up to date", Tone::Good),
+            Some(latest) => field(
+                "Latest",
+                format!("{} is out", latest.version),
+                Tone::Attention,
+            ),
+        },
+    }
 }
