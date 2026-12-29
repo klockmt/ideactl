@@ -81,10 +81,7 @@ mod fan_control {
         terminal.press(&["4"]);
         let frame = terminal.see("› ● Lenovo automatic");
         let group = frame.lines().find(|line| line.contains("Follow")).unwrap();
-        assert!(
-            group.contains("○ My automatic") || group.contains("● Lenovo automatic"),
-            "{group}"
-        );
+        assert!(group.contains("● Lenovo automatic"), "{group}");
     }
 
     #[test]
