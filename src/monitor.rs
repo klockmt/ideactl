@@ -2,7 +2,8 @@ use crate::hardware::battery::{Battery, find_battery, read_battery};
 use crate::hardware::bios::check_bios_daily;
 use crate::hardware::disk::read_disks;
 use crate::hardware::fan::{
-    FanSource, can_clean_fan, find_fan_module, find_fan_source, follow_fan_speed, read_fan_control,
+    FanSource, can_clean_fan, find_fan_module, find_fan_source, follow_fan_speed, pump_fan_speeds,
+    read_fan_control,
 };
 use crate::hardware::history::record_capacity;
 use crate::hardware::machine::read_machine;
@@ -164,15 +165,9 @@ impl Monitor {
         let stream = self
             .fan_stream
             .get_or_init(|| follow_fan_speed(&self.ports));
-        let result = stream.pump(&mut |line| {
-            if let Ok(rpm) = line.parse() {
-                self.publish(move |state| state.fan_speed = Some(rpm));
-            }
+        let reason = pump_fan_speeds(&**stream, |rpm| {
+            self.publish(move |state| state.fan_speed = Some(rpm));
         });
-        let reason = match result.stderr.trim() {
-            "" => "the fan helper stopped".to_owned(),
-            reason => reason.to_owned(),
-        };
         self.publish(|state| {
             state.fan_source = Some(FanSource::Missing(reason));
             state.fan_speed = None;

@@ -150,9 +150,22 @@ pub fn set_heat_response(ports: &Ports, response: HeatResponse) -> Reading<Strin
     apply_change(ports, &["pkexec", FAN_HELPER, "heat", word], success)
 }
 
-/// Prints the speed in rpm every second until the app is gone.
+/// Starts the helper that reports the speed every second until the app is gone.
 pub fn follow_fan_speed(ports: &Ports) -> Arc<dyn LineStream> {
     ports.commands.follow(&["pkexec", FAN_HELPER, "rpm"])
+}
+
+/// Hands over each speed in rpm. Blocks until the helper ends and returns why.
+pub fn pump_fan_speeds(stream: &dyn LineStream, on_speed: impl Fn(u32)) -> String {
+    let result = stream.pump(&mut |line| {
+        if let Ok(rpm) = line.parse() {
+            on_speed(rpm);
+        }
+    });
+    match result.stderr.trim() {
+        "" => "the fan helper stopped".to_owned(),
+        reason => reason.to_owned(),
+    }
 }
 
 const CLEAN: [&str; 3] = ["pkexec", FAN_HELPER, "clean"];
