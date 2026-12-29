@@ -22,13 +22,13 @@ look, change what you need, close it. Nothing stays running.
 
 Tested only on the **IdeaPad Slim 3 15ARP10 (83MM)**. Other models show what their kernel offers.
 
-| Block       | Shows                                           | Changes                                 | Needs                                                                                                      |
-| ----------- | ----------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Performance | Profile, temperatures, clock, watts, limits     | The TuneD profile                       | [TuneD](https://tuned-project.org/); watts need `ryzen_smu` and a Ryzen 7 7735HS                           |
-| Health      | A verdict for the battery and each NVMe disk    |                                         | UPower, UDisks                                                                                             |
-| Battery     | Charge, real capacity, cycles, past capacity    | The charge mode                         | UPower 1.91 for the charge mode                                                                            |
-| Fan         | Speed                                           | Holds a speed, and runs a dust cleaning | The tested model; holding a speed needs `ideactl-fan-dkms`. Elsewhere only the speed, if the kernel has it |
-| Firmware    | Installed BIOS, newer ones and what they change | Nothing: opens Lenovo's page            | Internet                                                                                                   |
+| Block       | Shows                                           | Changes                                                    | Needs                                                                                                        |
+| ----------- | ----------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Performance | Profile, temperatures, clock, watts, limits     | The TuneD profile                                          | [TuneD](https://tuned-project.org/); watts need `ryzen_smu` and a Ryzen 7 7735HS                             |
+| Health      | A verdict for the battery and each NVMe disk    |                                                            | UPower, UDisks                                                                                               |
+| Battery     | Charge, real capacity, cycles, past capacity    | The charge mode                                            | UPower 1.91 for the charge mode                                                                              |
+| Fan         | Speed                                           | Your own automatic mode, a held speed, and a dust cleaning | The tested model; the speed control needs `ideactl-fan-dkms`. Elsewhere only the speed, if the kernel has it |
+| Firmware    | Installed BIOS, newer ones and what they change | Nothing: opens Lenovo's page                               | Internet                                                                                                     |
 
 With [tuned-next](https://github.com/klockmt/tuned-next) installed, Performance lists its four
 profiles; without it, every TuneD profile. [ryzen-klock](https://github.com/klockmt/ryzen-77735hs-klock)
@@ -47,7 +47,7 @@ sudo pacman -U ideactl-0.2.0-1-x86_64.pkg.tar.zst
 
 The program is a single file of about 150 MB, because it carries its runtime (Bun) inside.
 
-### Holding a fan speed
+### Controlling the fan
 
 The optional `ideactl-fan-dkms` package, built by the same `makepkg`, adds the kernel module. It needs
 kernel 6.16 or newer, and its headers:
@@ -61,7 +61,7 @@ It loads only on the IdeaPad Slim 3 15ARP10 with BIOS QBCN29WW and controller fi
 versions it was written for. **After a BIOS update it stops loading** until that version is tested.
 
 It talks to the embedded controller with commands read in its firmware, not documented by Lenovo. While
-a speed is held the controller ignores the temperature, and the module watches it instead. If the
+the module has the fan the controller ignores the temperature, and the module watches it instead. If the
 kernel itself freezes, nothing raises the fan until the reboot; the CPU still protects itself by slowing
 down.
 
@@ -72,10 +72,15 @@ quits. `DRY_RUN=1 ideactl` shows the command behind each change instead of runni
 
 ## Good to know
 
-- **Holding a fan speed** needs the optional kernel module (see below). The speed goes from 1000 to
-  4700 rpm and stays after you close the panel, until a suspend or a reboot. You choose what happens
-  from 85 °C on: raise the fan (the default), or keep it and slow the CPU cores. At 100 °C, or if the
-  temperature or the fan cannot be read, the fan goes to full speed in any case.
+- **My automatic** is a table you change in the panel: six speeds, each with the CPU and the board
+  temperature that start it. Below the first one the fan stops. It comes back after a suspend and a
+  reboot, until you choose something else. Lenovo's own automatic mostly follows the board and
+  ignores the CPU. Both this and a held speed need the optional kernel module (see above).
+- **A held speed** goes from 1000 to 4700 rpm and stays after you close the panel, until a suspend or
+  a reboot.
+- **Heat comes first in both.** You choose what happens from 85 °C on: raise the fan (the default), or
+  keep it and slow the CPU cores. At 100 °C, or if the temperature or the fan cannot be read, the fan
+  goes to full speed in any case.
 - **Back on automatic, the fan slows down gently.** From 4700 rpm it takes more than a minute. The
   controller does that by itself.
 - **Slowing the CPU does not slow the integrated graphics**, so in a game it may not be enough.

@@ -11,6 +11,8 @@ Next version: 0.2.0.
 
 - Fan: hold a speed from 1000 to 4700 rpm on the IdeaPad Slim 3 15ARP10, with the optional
   `ideactl-fan-dkms` kernel module.
+- Fan: your own automatic mode, a table from CPU and board temperature to speed that also stops the
+  fan while it is cool. Change it in the panel; it comes back after a reboot.
 - Fan: choose what happens from 85 °C on, raise the fan or slow the CPU.
 
 ## [0.1.0] - not released yet
