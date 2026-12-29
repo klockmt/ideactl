@@ -15,6 +15,12 @@
 #define COOL_CELSIUS		80	/* below it, undo what the heat caused */
 #define EMERGENCY_CELSIUS	100
 
+/*
+ * Rounds of heat before the answer on the user's curve. Starting a program heats
+ * the CPU for a few seconds, and that alone should not wake a stopped fan.
+ */
+#define CURVE_HOT_ROUNDS	5
+
 #define RAISE_RPM		300
 #define LOWER_RPM		100
 #define CLOCK_STEP_PERCENT	5
@@ -53,6 +59,7 @@ struct fan_policy {
 	bool hot;
 	bool raised;		/* the fan is above the target because of heat */
 	bool emergency;
+	int hot_rounds;
 	int blind_rounds;
 	int stopped_rounds;
 };
@@ -124,6 +131,14 @@ static inline void fan_policy_watch_faults(struct fan_policy *p, const struct fa
 		p->emergency = false;
 }
 
+static inline void fan_policy_watch_heat(struct fan_policy *p, int celsius)
+{
+	int patience = p->mode == FAN_ON_CURVE ? CURVE_HOT_ROUNDS : 1;
+
+	p->hot_rounds = celsius >= HOT_CELSIUS ? p->hot_rounds + 1 : 0;
+	p->hot = p->hot_rounds >= patience || (p->hot && celsius >= COOL_CELSIUS);
+}
+
 /* Never stops between a stopped fan and its slowest steady speed. */
 static inline int fan_lower_speed(const struct fan_policy *p)
 {
@@ -136,21 +151,23 @@ static inline int fan_lower_speed(const struct fan_policy *p)
 static inline void fan_policy_react(struct fan_policy *p, int celsius)
 {
 	bool raise = p->response == HEAT_RAISES_FAN;
+	bool too_hot = p->hot && celsius >= HOT_CELSIUS;
+	bool cool = !p->hot;
 
-	if (celsius >= HOT_CELSIUS && raise)
+	if (too_hot && raise)
 		p->speed = fan_least(fan_most(p->speed + RAISE_RPM, FAN_MIN_RPM), FAN_MAX_RPM);
-	else if (celsius < COOL_CELSIUS || !raise)
+	else if (cool || !raise)
 		p->speed = fan_lower_speed(p);
 
-	if (celsius >= HOT_CELSIUS && !raise)
+	if (too_hot && !raise)
 		p->clock_percent = fan_most(p->clock_percent - CLOCK_STEP_PERCENT,
 					    MIN_CLOCK_PERCENT);
-	else if (celsius < COOL_CELSIUS || raise)
+	else if (cool || raise)
 		p->clock_percent = fan_least(p->clock_percent + CLOCK_STEP_PERCENT, 100);
 
 	/* Below the target is the curve asking for more; it gets it at once, hot or not. */
 	p->speed = fan_most(p->speed, p->target);
-	p->raised = p->speed > p->target && (p->raised || (raise && celsius >= HOT_CELSIUS));
+	p->raised = p->speed > p->target && (p->raised || (raise && too_hot));
 }
 
 /* One round, once a second, not under Lenovo's automatic control. */
@@ -158,8 +175,7 @@ static inline void fan_policy_step(struct fan_policy *p, const struct fan_sample
 {
 	fan_policy_watch_faults(p, now);
 	if (now->sensor_ok)
-		p->hot = now->celsius >= HOT_CELSIUS ||
-			 (p->hot && now->celsius >= COOL_CELSIUS);
+		fan_policy_watch_heat(p, now->celsius);
 
 	if (p->emergency) {
 		p->speed = FAN_FULL_SPEED;

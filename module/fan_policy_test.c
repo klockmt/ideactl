@@ -262,7 +262,7 @@ static void a_fan_that_does_not_start_again_gets_full_power(void)
 {
 	struct fan_policy p = on_curve(50);
 
-	run_curve(&p, 60, 70, 0);
+	run_curve(&p, 120, 75, 0);
 	EXPECT(p.emergency && p.speed == FAN_FULL_SPEED);
 }
 
@@ -270,7 +270,7 @@ static void the_curve_reaches_full_speed_and_stops_again(void)
 {
 	struct fan_policy p = on_curve(50);
 
-	run_curve(&p, 30, 84, 3000);
+	run_curve(&p, 120, 84, 3000);
 	EXPECT(p.speed == FAN_MAX_RPM && !fan_policy_reacting(&p));
 	run_curve(&p, 200, 50, 3000);
 	EXPECT(p.speed == 0);
@@ -287,14 +287,31 @@ static void it_never_asks_for_an_unsteady_speed(void)
 	}
 }
 
-static void sudden_heat_does_not_wait_for_the_smoothed_temperature(void)
+static void a_short_burst_of_heat_does_not_start_the_fan(void)
 {
-	struct fan_policy p = on_curve(50);
+	struct fan_policy p = on_curve(60);
 
-	run_curve(&p, 1, 90, 0);
+	run_curve(&p, 4, 88, 0);
+	run_curve(&p, 60, 60, 0);
+	EXPECT(p.speed == 0 && !fan_policy_reacting(&p));
+}
+
+static void lasting_heat_gets_full_speed_before_the_smoothed_temperature(void)
+{
+	struct fan_policy p = on_curve(60);
+
+	run_curve(&p, 5, 90, 0);
 	EXPECT(p.speed >= FAN_MIN_RPM && fan_policy_reacting(&p));
-	run_curve(&p, 14, 90, 3000);
+	run_curve(&p, 15, 90, 3000);
 	EXPECT(p.speed == FAN_MAX_RPM);
+}
+
+static void a_hundred_degrees_do_not_wait_on_the_curve(void)
+{
+	struct fan_policy p = on_curve(60);
+
+	run_curve(&p, 1, 100, 0);
+	EXPECT(p.speed == FAN_FULL_SPEED);
 }
 
 static void release_frees_the_cpu_and_keeps_the_answer(void)
@@ -330,8 +347,10 @@ int main(void)
 	a_fan_that_does_not_start_again_gets_full_power();
 	the_curve_reaches_full_speed_and_stops_again();
 	it_never_asks_for_an_unsteady_speed();
-	sudden_heat_does_not_wait_for_the_smoothed_temperature();
+	a_short_burst_of_heat_does_not_start_the_fan();
+	lasting_heat_gets_full_speed_before_the_smoothed_temperature();
+	a_hundred_degrees_do_not_wait_on_the_curve();
 	release_frees_the_cpu_and_keeps_the_answer();
-	printf("fan policy: %s\n", failures ? "FAILED" : "20 tests passed");
+	printf("fan policy: %s\n", failures ? "FAILED" : "22 tests passed");
 	return failures ? 1 : 0;
 }

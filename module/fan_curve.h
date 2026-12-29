@@ -31,6 +31,9 @@
 #define BOARD_HYSTERESIS	4
 #define STOP_EXTRA		5
 
+/* How slowly the smoothed temperature follows, in rounds, about the same as the controller's. */
+#define SMOOTHING_ROUNDS	12
+
 /* Rounds below the end of a level before leaving it, one level at a time. */
 #define CALM_ROUNDS		10
 
@@ -43,18 +46,21 @@ struct fan_level {
 struct fan_curve {
 	struct fan_level levels[CURVE_LEVELS];
 	int level;		/* 0 is a stopped fan, otherwise levels[level - 1] */
-	int cpu_tenths;		/* smoothed, so that a short burst does not start the fan */
+	int cpu_hundredths;	/* smoothed, so that a short burst does not start the fan */
 	int calm_rounds;
 };
 
-/* The board column follows the controller's tables; the CPU column was tuned on the laptop. */
+/*
+ * Tuned on the laptop: in light use the CPU stays near 60 C and the board below
+ * 50 C, also with the fan stopped.
+ */
 #define DEFAULT_CURVE {				\
-	{ .rpm = 1000, .cpu = 65, .board = 46 },	\
-	{ .rpm = 1800, .cpu = 70, .board = 48 },	\
-	{ .rpm = 2500, .cpu = 74, .board = 50 },	\
-	{ .rpm = 3300, .cpu = 78, .board = 52 },	\
-	{ .rpm = 4000, .cpu = 81, .board = 54 },	\
-	{ .rpm = 4700, .cpu = 84, .board = 56 },	\
+	{ .rpm = 1000, .cpu = 70, .board = 54 },	\
+	{ .rpm = 1800, .cpu = 74, .board = 56 },	\
+	{ .rpm = 2500, .cpu = 77, .board = 57 },	\
+	{ .rpm = 3300, .cpu = 80, .board = 58 },	\
+	{ .rpm = 4000, .cpu = 82, .board = 60 },	\
+	{ .rpm = 4700, .cpu = 84, .board = 62 },	\
 }
 
 static inline bool fan_level_accepts(const struct fan_level *l)
@@ -117,8 +123,8 @@ static inline void fan_curve_descend(struct fan_curve *c, int cpu, int board)
 /* One round, once a second. Returns the speed in rpm, 0 for a stopped fan. */
 static inline int fan_curve_step(struct fan_curve *c, int cpu, int board)
 {
-	c->cpu_tenths += (cpu * 10 - c->cpu_tenths) * 3 / 10;
-	cpu = (c->cpu_tenths + 5) / 10;
+	c->cpu_hundredths += (cpu * 100 - c->cpu_hundredths) / SMOOTHING_ROUNDS;
+	cpu = (c->cpu_hundredths + 50) / 100;
 	fan_curve_climb(c, cpu, board);
 	if (c->level)
 		fan_curve_descend(c, cpu, board);
@@ -130,7 +136,7 @@ static inline int fan_curve_start(struct fan_curve *c, int cpu, int board)
 {
 	c->level = 0;
 	c->calm_rounds = 0;
-	c->cpu_tenths = cpu * 10;
+	c->cpu_hundredths = cpu * 100;
 	return fan_curve_step(c, cpu, board);
 }
 
