@@ -177,10 +177,7 @@ impl Panel {
             Action::Clean => self.clean(),
             Action::EditCurve => self.start_edit(),
             Action::Run(run) => self.perform(move |ports| run(ports)),
-            Action::Hold { speeds, index } => {
-                let rpm = speeds[index];
-                self.perform(move |ports| hold_fan_speed(ports, rpm));
-            }
+            Action::Hold(rpm) => self.perform(move |ports| hold_fan_speed(ports, rpm)),
         }
     }
 
@@ -266,7 +263,7 @@ impl Panel {
         let cursor = self.cursor_in(&choices);
         matches!(
             choices.get(cursor).map(|choice| &choice.action),
-            Some(Action::Hold { .. })
+            Some(Action::Hold(_))
         )
     }
 

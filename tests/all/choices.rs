@@ -214,7 +214,7 @@ mod speed {
     }
 
     #[test]
-    fn a_held_choice_carries_its_speeds_and_index_as_its_action() {
+    fn a_held_choice_carries_its_speed_as_its_action() {
         let state = laptop_with(control(FanMode::Automatic, 0));
         let detail =
             ideactl::ui::details::detail_of(ideactl::ui::blocks::Block::Fan, &state, Some(0));
@@ -223,6 +223,6 @@ mod speed {
             .into_iter()
             .find(|choice| choice.label == "1000 rpm")
             .expect("a hold row");
-        assert!(matches!(hold.action, Action::Hold { index: 0, .. }));
+        assert!(matches!(hold.action, Action::Hold(1000)));
     }
 }

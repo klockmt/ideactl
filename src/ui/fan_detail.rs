@@ -116,10 +116,7 @@ fn hold_choice(control: &FanControl, pick: SpeedPick) -> Choice {
     Choice {
         label: format!("{rpm} rpm"),
         active: Some(control.mode == FanMode::Held && control.target == rpm),
-        action: Action::Hold {
-            speeds: pick.speeds,
-            index: pick.index,
-        },
+        action: Action::Hold(rpm),
         note: HOLD_NOTE,
     }
 }

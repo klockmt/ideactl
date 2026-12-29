@@ -12,11 +12,8 @@ pub enum Action {
     Clean,
     /// Opens the table of the user's automatic mode.
     EditCurve,
-    /// Holds `speeds[index]`. Left and Right move the index along the speeds.
-    Hold {
-        speeds: Vec<u32>,
-        index: usize,
-    },
+    /// Holds this speed, in rpm.
+    Hold(u32),
 }
 
 #[derive(Clone)]
