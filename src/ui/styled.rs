@@ -12,13 +12,14 @@ pub fn spans(lines: &[Line]) -> Vec<Span<'static>> {
         Tone::Good => theme.success,
         Tone::Attention => theme.warning,
     };
-    let rows = lines
-        .iter()
-        .enumerate()
-        .map(|(index, Line { text, tone })| {
-            let separator = if index == 0 { "" } else { "\n" };
-            Span::styled(format!("{separator}{text}"), Style::new().fg(color(*tone)))
-        });
+    let rows = lines.iter().enumerate().flat_map(|(index, line)| {
+        let separator = if index == 0 { "" } else { "\n" };
+        line.pieces.iter().enumerate().map(move |(at, piece)| {
+            let lead = if at == 0 { separator } else { "" };
+            let text = format!("{lead}{}", piece.text);
+            Span::styled(text, Style::new().fg(color(piece.tone)))
+        })
+    });
     rows.collect()
 }
 

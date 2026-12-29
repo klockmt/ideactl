@@ -7,10 +7,26 @@ pub enum Tone {
     Attention,
 }
 
+/// A run of text in one tone. A line is made of pieces, so a label and its value can differ.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Line {
+pub struct Piece {
     pub text: String,
     pub tone: Tone,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line {
+    pub pieces: Vec<Piece>,
+}
+
+impl Line {
+    /// The text without its tones, for the tests and for the places that need one string.
+    pub fn text(&self) -> String {
+        self.pieces
+            .iter()
+            .map(|piece| piece.text.as_str())
+            .collect()
+    }
 }
 
 /// Wide enough for "Hold speed", the longest group name, and a space after it.
@@ -18,10 +34,16 @@ pub const LABEL_WIDTH: usize = 11;
 /// Each cell is an eighth of the scale, so a meter stays one width everywhere.
 const METER_CELLS: usize = 8;
 
-pub fn line(text: impl Into<String>, tone: Tone) -> Line {
-    Line {
+pub fn piece(text: impl Into<String>, tone: Tone) -> Piece {
+    Piece {
         text: text.into(),
         tone,
+    }
+}
+
+pub fn line(text: impl Into<String>, tone: Tone) -> Line {
+    Line {
+        pieces: vec![piece(text, tone)],
     }
 }
 

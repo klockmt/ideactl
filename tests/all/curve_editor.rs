@@ -1,6 +1,7 @@
 use ideactl::hardware::fan::{FanControl, FanMode, HeatResponse, HeatState};
 use ideactl::hardware::fan_curve::{format_curve, parse_curve};
 use ideactl::ui::curve_editor::CurveEdit;
+use ideactl::ui::lines::Line;
 
 const TABLE: &str = "1000:65:46 1800:70:48 2500:74:50 3300:78:52 4000:81:54 4700:84:56";
 
@@ -49,8 +50,9 @@ fn editor_starts_on_the_temperature_that_starts_the_fan() {
     let lines = CurveEdit::new(&control()).lines(None);
     let chosen = lines
         .iter()
-        .find(|line| line.text.starts_with('›'))
-        .map_or("", |line| line.text.as_str());
+        .map(Line::text)
+        .find(|text| text.starts_with('›'))
+        .unwrap_or_default();
     assert!(chosen.contains("1000 rpm"), "{chosen}");
     assert!(chosen.contains("[65 °C"), "{chosen}");
 }
@@ -93,14 +95,14 @@ fn editor_stops_at_the_first_and_the_last_level() {
     assert_eq!(last.row, 5);
 }
 
-fn text_of(lines: &[ideactl::ui::lines::Line]) -> Vec<&str> {
-    lines.iter().map(|line| line.text.as_str()).collect()
+fn text_of(lines: &[Line]) -> Vec<String> {
+    lines.iter().map(Line::text).collect()
 }
 
 #[test]
 fn marks_the_level_the_fan_is_on_now() {
     let lines = CurveEdit::new(&control()).lines(Some(2100));
-    let marked: Vec<&str> = text_of(&lines)
+    let marked: Vec<String> = text_of(&lines)
         .into_iter()
         .filter(|text| text.ends_with("in use"))
         .collect();
@@ -124,13 +126,16 @@ fn column_of(text: &str, needle: &str) -> Option<usize> {
 #[test]
 fn brackets_only_the_chosen_cell_and_lines_the_cells_under_their_headers() {
     let lines = CurveEdit::new(&control()).lines(None);
-    let header = lines[0].text.as_str();
-    let chosen = lines[1].text.as_str();
+    let header = lines[0].text();
+    let chosen = lines[1].text();
     assert_eq!(
-        column_of(chosen, "[65 °C"),
-        column_of(header, "CPU from").map(|at| at - 1)
+        column_of(&chosen, "[65 °C"),
+        column_of(&header, "CPU from").map(|at| at - 1)
     );
-    assert_eq!(column_of(chosen, "1000 rpm"), column_of(header, "Speed"));
-    assert_eq!(column_of(chosen, "46 °C"), column_of(header, "Board from"));
+    assert_eq!(column_of(&chosen, "1000 rpm"), column_of(&header, "Speed"));
+    assert_eq!(
+        column_of(&chosen, "46 °C"),
+        column_of(&header, "Board from")
+    );
     assert_eq!(chosen.matches('[').count(), 1);
 }

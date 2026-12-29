@@ -16,17 +16,17 @@ fn a_meter_stays_inside_its_scale() {
 #[test]
 fn a_metered_value_puts_its_meter_between_the_label_and_the_number() {
     let line = metered("CPU", 0.5, "47 °C", Tone::Normal);
-    assert_eq!(line.text, "CPU        ████░░░░ 47 °C");
+    assert_eq!(line.text(), "CPU        ████░░░░ 47 °C");
 }
 
 #[test]
 fn a_label_is_padded_to_the_label_column_and_the_value_follows() {
     assert_eq!(
-        field("Hold speed", "3000 rpm", Tone::Normal).text,
+        field("Hold speed", "3000 rpm", Tone::Normal).text(),
         "Hold speed 3000 rpm"
     );
     assert_eq!(
-        field("Speed", "1800 rpm", Tone::Normal).text,
+        field("Speed", "1800 rpm", Tone::Normal).text(),
         "Speed      1800 rpm"
     );
 }

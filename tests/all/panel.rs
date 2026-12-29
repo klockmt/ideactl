@@ -1,6 +1,7 @@
 use crate::fakes::FakeMachine;
 use ideactl::hardware::fan::{FanControl, FanMode, HeatResponse, HeatState};
 use ideactl::state::AppState;
+use ideactl::ui::lines::Line;
 use ideactl::ui::panel::{Key, News, Outbox, Panel};
 use std::sync::Arc;
 
@@ -50,7 +51,7 @@ mod cleaning {
         assert!(!panel.detail().question.is_empty(), "the question is asked");
         panel.state.fan_control = None;
         press(&mut panel, Key::Enter);
-        let message = panel.message.as_ref().map(|line| line.text.as_str());
-        assert_eq!(message, Some("Cleaning. Esc stops it."));
+        let message = panel.message.as_ref().map(Line::text);
+        assert_eq!(message.as_deref(), Some("Cleaning. Esc stops it."));
     }
 }
