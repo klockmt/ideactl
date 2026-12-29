@@ -11,3 +11,5 @@ module/*.mod*
 module/.*.cmd
 module/Module.symvers
 module/modules.order
+target/
+vendor/

@@ -1,0 +1,3 @@
+# Where scripts/fetch-opentui leaves OpenTUI's native library.
+[env]
+OPENTUI_LIB_DIR = { value = "vendor/opentui", relative = true }
