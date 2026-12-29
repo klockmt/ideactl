@@ -1,5 +1,6 @@
 use super::blocks::{
-    Block, battery_lines, battery_verdict, capacity_text, disk_verdict, latest_line, sensor_lines,
+    Block, battery_lines, battery_verdict, capacity_text, disk_verdict, latest_line, mode_line,
+    sensor_lines,
 };
 use super::fan_detail::fan_detail;
 use super::lines::{Line, Tone, field, line, loading};
@@ -90,12 +91,22 @@ fn battery_detail(state: &AppState) -> Detail {
     match &state.battery {
         None => only_readings(loading()),
         Some(Err(reason)) => only_readings(line(reason, Tone::Attention)),
-        Some(Ok(battery)) => Detail {
-            readings: battery_lines(battery),
-            groups: one_group("Mode", charge_mode_choices(battery)),
-            after: history_lines(&state.history),
-            question: Vec::new(),
-        },
+        Some(Ok(battery)) => battery_choices_detail(battery, state),
+    }
+}
+
+/// The choices show the charge mode, so the mode is a reading only when there are no choices.
+fn battery_choices_detail(battery: &Battery, state: &AppState) -> Detail {
+    let choices = charge_mode_choices(battery);
+    let mut readings = battery_lines(battery);
+    if choices.is_empty() {
+        readings.extend(mode_line(battery));
+    }
+    Detail {
+        readings,
+        groups: one_group("Mode", choices),
+        after: history_lines(&state.history),
+        question: Vec::new(),
     }
 }
 

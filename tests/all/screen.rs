@@ -137,6 +137,15 @@ mod open_block {
     }
 
     #[test]
+    fn the_open_battery_shows_its_mode_as_the_choice_only() {
+        let terminal = Terminal::show(&fake_laptop());
+        terminal.see("Mode       Fast");
+        terminal.press(&["3"]);
+        let frame = terminal.see("› ● Fast");
+        assert!(!frame.contains("Mode       Fast"), "{frame}");
+    }
+
+    #[test]
     fn sets_the_charge_mode_with_the_mouse() {
         let laptop = fake_laptop();
         let terminal = Terminal::show(&laptop);

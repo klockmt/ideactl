@@ -131,12 +131,16 @@ fn measured_power_lines(reading: &PowerReading) -> Vec<Line> {
 fn battery_summary(state: &AppState) -> Vec<Line> {
     match &state.battery {
         None => vec![loading()],
-        Some(Ok(battery)) => battery_lines(battery),
+        Some(Ok(battery)) => {
+            let mut lines = battery_lines(battery);
+            lines.extend(mode_line(battery));
+            lines
+        }
         Some(Err(reason)) => vec![line(reason, Tone::Attention)],
     }
 }
 
-/// The charge, its state, capacity, cycles and charge mode of the battery.
+/// The charge, its state, capacity and cycles of the battery.
 pub fn battery_lines(battery: &Battery) -> Vec<Line> {
     let mut lines = vec![
         charge_line(battery),
@@ -148,12 +152,14 @@ pub fn battery_lines(battery: &Battery) -> Vec<Line> {
             .cycles
             .map(|cycles| field("Cycles", cycles.to_string(), Tone::Normal)),
     );
-    lines.extend(
-        battery
-            .charge_mode
-            .map(|mode| field("Mode", mode, Tone::Normal)),
-    );
     lines
+}
+
+/// The charge mode in use. The block shows it as a reading only when it has no choices of its own.
+pub fn mode_line(battery: &Battery) -> Option<Line> {
+    battery
+        .charge_mode
+        .map(|mode| field("Mode", mode, Tone::Normal))
 }
 
 fn charge_line(battery: &Battery) -> Line {
