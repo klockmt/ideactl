@@ -20,6 +20,8 @@ prepare() {
 
 build() {
     cd "${startdir}/.." || return
+    # Panic messages keep the path of each source file, which would show the builder's home.
+    export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
     cargo build --release --frozen
 }
 
