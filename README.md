@@ -60,7 +60,8 @@ sudo modprobe ideapad_ec_fan   # or reboot: it loads by itself from then on
 It loads only on the IdeaPad Slim 3 15ARP10 with BIOS QBCN29WW and controller firmware 1.26, the
 versions it was written for. **After a BIOS update it stops loading** until that version is tested.
 
-It talks to the embedded controller with commands read in its firmware, not documented by Lenovo. While
+It talks to the embedded controller with commands read in [its firmware](docs/EC-FAN.md), not
+documented by Lenovo. While
 the module has the fan the controller ignores the temperature, and the module watches it instead. If the
 kernel itself freezes, nothing raises the fan until the reboot; the CPU still protects itself by slowing
 down.
