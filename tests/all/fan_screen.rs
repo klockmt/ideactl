@@ -172,7 +172,7 @@ mod fan_control {
     #[test]
     fn reads_the_speed_from_the_module_without_the_root_helper() {
         let laptop = laptop_with_module("automatic", "0", "normal");
-        Terminal::show(&laptop).see("Speed      ████░░░░ 2100 rpm");
+        Terminal::show(&laptop).see("Speed      ━━━━──── 2100 rpm");
         assert!(laptop.commands.streams().is_empty());
     }
 

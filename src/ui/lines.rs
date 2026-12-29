@@ -3,6 +3,8 @@
 pub enum Tone {
     Normal,
     Muted,
+    /// The terminal's accent: the filled part of a meter.
+    Accent,
     Good,
     Attention,
 }
@@ -51,27 +53,35 @@ pub fn loading() -> Line {
     line("reading…", Tone::Muted)
 }
 
-/// A label and its value in two columns.
+/// A label, muted, and its value in the tone of the value: the label never takes a verdict's color.
 pub fn field(label: &str, value: impl AsRef<str>, tone: Tone) -> Line {
-    line(
-        format!("{label:<w$}{}", value.as_ref(), w = LABEL_WIDTH),
-        tone,
-    )
+    Line {
+        pieces: vec![
+            piece(format!("{label:<w$}", w = LABEL_WIDTH), Tone::Muted),
+            piece(value.as_ref(), tone),
+        ],
+    }
 }
 
 /// A value with a natural scale: the meter shows where it is, the number says what it is.
 pub fn metered(label: &str, fraction: f64, value: impl AsRef<str>, tone: Tone) -> Line {
-    field(
-        label,
-        format!("{} {}", meter(fraction), value.as_ref()),
-        tone,
-    )
+    let mut pieces = vec![piece(format!("{label:<w$}", w = LABEL_WIDTH), Tone::Muted)];
+    pieces.extend(meter(fraction).pieces);
+    pieces.push(piece(format!(" {}", value.as_ref()), tone));
+    Line { pieces }
 }
 
-/// Full cells up to `fraction` of the scale, empty ones after it. Out-of-range values are clamped.
-pub fn meter(fraction: f64) -> String {
+/// Filled cells up to `fraction` of the scale, then empty ones. The filled ones are heavy and in the
+/// accent; the empty ones are thin and muted, so the two read apart without their color.
+/// Out-of-range values are clamped.
+pub fn meter(fraction: f64) -> Line {
     let filled = (fraction.clamp(0.0, 1.0) * METER_CELLS as f64).round() as usize;
-    format!("{}{}", "█".repeat(filled), "░".repeat(METER_CELLS - filled))
+    Line {
+        pieces: vec![
+            piece("━".repeat(filled), Tone::Accent),
+            piece("─".repeat(METER_CELLS - filled), Tone::Muted),
+        ],
+    }
 }
 
 /// The text with its first letter in capitals, for the words the system gives in lower case.

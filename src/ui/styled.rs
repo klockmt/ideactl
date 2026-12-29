@@ -9,6 +9,7 @@ pub fn spans(lines: &[Line]) -> Vec<Span<'static>> {
     let color = |tone| match tone {
         Tone::Normal => theme.foreground,
         Tone::Muted => theme.muted,
+        Tone::Accent => theme.accent,
         Tone::Good => theme.success,
         Tone::Attention => theme.warning,
     };

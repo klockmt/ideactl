@@ -17,11 +17,11 @@ mod main_screen {
                 "IdeaPad Slim 3 15ARP10",
                 "1 Performance",
                 "Profile    Balanced",
-                "CPU        ████░░░░ 47 °C",
+                "CPU        ━━━━──── 47 °C",
                 "2 Health",
                 "Battery    OK, 101 %",
                 "3 Battery",
-                "Charge     ████████ 97 %",
+                "Charge     ━━━━━━━━ 97 %",
                 "State      Full",
                 "4 Fan",
                 "5 Firmware",
@@ -37,7 +37,7 @@ mod main_screen {
         let terminal = Terminal::show(&laptop);
         terminal.until(|| laptop.commands.streams().len() == 1);
         last_stream(&laptop).emit("2100");
-        terminal.see("Speed      ████░░░░ 2100 rpm");
+        terminal.see("Speed      ━━━━──── 2100 rpm");
     }
 
     #[test]
