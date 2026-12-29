@@ -44,7 +44,7 @@ Arch Linux, from a clone:
 git clone https://github.com/klockmt/ideactl.git
 cd ideactl/packaging
 makepkg -s
-sudo pacman -U ideactl-0.2.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ideactl-0.1.0-1-x86_64.pkg.tar.zst
 ```
 
 The first build downloads the Rust packages and [OpenTUI](https://opentui.com)'s library, which draws
@@ -56,7 +56,7 @@ The optional `ideactl-fan-dkms` package, built by the same `makepkg`, adds the k
 kernel 6.16 or newer, and its headers:
 
 ```sh
-sudo pacman -U ideactl-fan-dkms-0.2.0-1-any.pkg.tar.zst
+sudo pacman -U ideactl-fan-dkms-0.1.0-1-any.pkg.tar.zst
 sudo modprobe ideapad_ec_fan   # or reboot: it loads by itself from then on
 ```
 
@@ -64,10 +64,9 @@ It loads only on the IdeaPad Slim 3 15ARP10 with BIOS QBCN29WW and controller fi
 versions it was written for. **After a BIOS update it stops loading** until that version is tested.
 
 It talks to the embedded controller with commands read in [its firmware](docs/EC-FAN.md), not
-documented by Lenovo. While
-the module has the fan the controller ignores the temperature, and the module watches it instead. If the
-kernel itself freezes, nothing raises the fan until the reboot; the CPU still protects itself by slowing
-down.
+documented by Lenovo. While the module has the fan the controller ignores the temperature, and the
+module watches it instead. If the kernel itself freezes, nothing raises the fan until the reboot; the
+CPU still protects itself by slowing down.
 
 ## Use
 
@@ -92,8 +91,8 @@ each change instead of running it.
   controller does that by itself.
 - **Slowing the CPU does not slow the integrated graphics**, so in a game it may not be enough.
 - **The speed shown** comes from the fan's own sensor and is right within about 100 rpm.
-- **Dust cleaning** takes a minute, starts only with the CPU below 70 °C and stops at 85 °C. The fan
-  goes back to automatic at the end, also if you close the panel.
+- **Dust cleaning** takes a minute, starts only with the CPU below 70 °C and stops at 85 °C. It
+  needs the fan on Lenovo's automatic, which it goes back to at the end, also if you close the panel.
 - **BIOS updates are not installed.** Lenovo publishes a Windows program only. An update may also
   reset settings you changed in the BIOS.
 - **Capacity history** gets one line on each day you open the panel, in
