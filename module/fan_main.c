@@ -15,47 +15,19 @@
  */
 #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
 
-#include <linux/acpi.h>
-#include <linux/cpu.h>
-#include <linux/cpufreq.h>
-#include <linux/delay.h>
 #include <linux/dmi.h>
 #include <linux/hwmon.h>
 #include <linux/hwmon-sysfs.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/platform_device.h>
-#include <linux/pm_qos.h>
 #include <linux/workqueue.h>
 
-#include <asm/amd/node.h>
-
+#include "controller.h"
+#include "cpu_clock.h"
 #include "fan_policy.h"
 
-/* Offset in the controller's memory, named as in the DSDT. */
-#define EC_RAM_FANS	0x06	/* speed in hundreds of rpm */
-/* What FANS holds for any speed below 308 rpm. */
-#define FANS_NEARLY_STOPPED	70
-
-/*
- * Commands read in the firmware, version 1.26. A speed of 0 would stop the fan,
- * it is not automatic: only send_speed() and give_back() may use EC_CMD_FAN.
- */
-#define EC_CMD_FAN	0x46
-#define EC_FAN_AUTOMATIC	0x84
-#define EC_CMD_MODE	0x59
-#define EC_MODE_FULL_SPEED	0x77	/* ignores the tachometer, until EC_MODE_NORMAL */
-#define EC_MODE_NORMAL	0x76
-
-/* The CPU's own temperature register, read as k10temp does. */
-#define SMN_CPU_TEMPERATURE	0x00059800
-#define TEMPERATURE_SHIFT	21	/* in steps of 1/8 C */
-#define TEMPERATURE_RANGE_SEL	BIT(19)
-#define TEMPERATURE_TJ_SEL	GENMASK(17, 16)
-#define TEMPERATURE_OFFSET	49	/* with either selection, the scale starts at -49 C */
-
 #define ROUND_DELAY	HZ
-#define GIVE_BACK_TRIES	3
 
 struct ideapad_fan {
 	struct mutex lock;		/* everything below, and the commands */
@@ -68,195 +40,32 @@ struct ideapad_fan {
 
 static struct ideapad_fan fan;
 
-/* ---- CPU clock ---- */
-
-/* Requests belong to a cpufreq policy, which may come and go: see on_cpufreq_policy(). */
-static DEFINE_PER_CPU(struct freq_qos_request, clock_limit);
-static DEFINE_MUTEX(clock_lock);
-static int clock_percent = 100;
-
-static s32 clock_for(struct cpufreq_policy *policy, int percent)
-{
-	if (percent >= 100)
-		return FREQ_QOS_MAX_DEFAULT_VALUE;
-	return policy->cpuinfo.max_freq / 100 * percent;
-}
-
-static void add_clock_limit(struct cpufreq_policy *policy)
-{
-	struct freq_qos_request *limit = &per_cpu(clock_limit, policy->cpu);
-	int err;
-
-	guard(mutex)(&clock_lock);
-	if (freq_qos_request_active(limit))
-		return;
-	err = freq_qos_add_request(&policy->constraints, limit, FREQ_QOS_MAX,
-				   clock_for(policy, clock_percent));
-	if (err < 0)
-		pr_warn("cannot limit the clock of CPU %u: %d\n", policy->cpu, err);
-}
-
-static void remove_clock_limit(unsigned int cpu)
-{
-	struct freq_qos_request *limit = &per_cpu(clock_limit, cpu);
-
-	guard(mutex)(&clock_lock);
-	if (freq_qos_request_active(limit))
-		freq_qos_remove_request(limit);
-}
-
-static int on_cpufreq_policy(struct notifier_block *block, unsigned long event, void *data)
-{
-	struct cpufreq_policy *policy = data;
-
-	if (event == CPUFREQ_CREATE_POLICY)
-		add_clock_limit(policy);
-	else if (event == CPUFREQ_REMOVE_POLICY)
-		remove_clock_limit(policy->cpu);
-	return NOTIFY_OK;
-}
-
-static struct notifier_block cpufreq_policy_block = {
-	.notifier_call = on_cpufreq_policy,
-};
-
-static void set_clock_percent(int percent)
-{
-	unsigned int cpu;
-
-	guard(mutex)(&clock_lock);
-	if (percent == clock_percent)
-		return;
-	clock_percent = percent;
-	for_each_possible_cpu(cpu) {
-		struct freq_qos_request *limit = &per_cpu(clock_limit, cpu);
-		struct cpufreq_policy *policy = cpufreq_cpu_get(cpu);
-
-		if (!policy)
-			continue;
-		if (policy->cpu == cpu && freq_qos_request_active(limit))
-			freq_qos_update_request(limit, clock_for(policy, percent));
-		cpufreq_cpu_put(policy);
-	}
-}
-
-static int start_clock_limits(void)
-{
-	unsigned int cpu;
-	int err = cpufreq_register_notifier(&cpufreq_policy_block, CPUFREQ_POLICY_NOTIFIER);
-
-	if (err)
-		return err;
-	for_each_possible_cpu(cpu) {
-		struct cpufreq_policy *policy = cpufreq_cpu_get(cpu);
-
-		if (!policy)
-			continue;
-		if (policy->cpu == cpu)
-			add_clock_limit(policy);
-		cpufreq_cpu_put(policy);
-	}
-	return 0;
-}
-
-static void stop_clock_limits(void)
-{
-	unsigned int cpu;
-
-	cpufreq_unregister_notifier(&cpufreq_policy_block, CPUFREQ_POLICY_NOTIFIER);
-	for_each_possible_cpu(cpu)
-		remove_clock_limit(cpu);
-}
-
-/* ---- Embedded controller ---- */
-
-static int send(u8 command, u8 value)
-{
-	return ec_transaction(command, &value, 1, NULL, 0);
-}
-
-static int read_rpm(int *rpm)
-{
-	u8 hundreds;
-	int err = ec_read(EC_RAM_FANS, &hundreds);
-
-	if (!err)
-		*rpm = hundreds == FANS_NEARLY_STOPPED ? 0 : hundreds * 100;
-	return err;
-}
-
-/*
- * Not the controller's own reading of the CPU (CPUT): it is smoothed, and was up
- * to 15 C behind while the CPU heated.
- */
-static int read_cpu_celsius(int *celsius)
-{
-	u32 value;
-	int err = amd_smn_read(0, SMN_CPU_TEMPERATURE, &value);
-
-	if (err)
-		return err;
-	*celsius = value >> TEMPERATURE_SHIFT >> 3;
-	if ((value & TEMPERATURE_RANGE_SEL) || (value & TEMPERATURE_TJ_SEL) == TEMPERATURE_TJ_SEL)
-		*celsius -= TEMPERATURE_OFFSET;
-	return 0;
-}
-
-static struct fan_sample take_sample(void)
-{
-	struct fan_sample now = {};
-
-	if (read_rpm(&now.rpm) || read_cpu_celsius(&now.celsius))
-		return now;
-	now.sensor_ok = now.celsius > 0 && now.celsius < 128;
-	return now;
-}
-
-/* The policy never asks for less than FAN_MIN_RPM; checked again because 0 stops the fan. */
-static int send_speed(int rpm)
-{
-	if (rpm == FAN_FULL_SPEED)
-		return send(EC_CMD_MODE, EC_MODE_FULL_SPEED);
-	if (WARN_ON_ONCE(!rpm || !fan_policy_accepts(rpm)))
-		return -EINVAL;
-	return send(EC_CMD_FAN, rpm / 100);
-}
-
 /* Returns the fan to the automatic control and frees the CPU clock. */
 static int give_back(void)
 {
-	int try, err;
+	int err;
 
 	lockdep_assert_held(&fan.lock);
-	for (try = 0; try < GIVE_BACK_TRIES; try++) {
-		/* The first leaves a held speed, the second leaves full speed. */
-		err = send(EC_CMD_FAN, EC_FAN_AUTOMATIC) ?: send(EC_CMD_MODE, EC_MODE_NORMAL);
-		if (!err)
-			break;
-		msleep(100);
-	}
+	err = controller_give_back();
 	if (err) {
 		pr_err("the fan did not go back to automatic: %d\n", err);
 		return err;
 	}
 	fan.sent = 0;
 	fan_policy_release(&fan.policy);
-	set_clock_percent(100);
+	cpu_clock_set_percent(100);
 	return 0;
 }
 
 static int apply_policy(void)
 {
-	int err = 0;
+	int err;
 
 	lockdep_assert_held(&fan.lock);
-	set_clock_percent(fan.policy.clock_percent);
+	cpu_clock_set_percent(fan.policy.clock_percent);
 	if (fan.policy.speed == fan.sent)
 		return 0;
-	if (fan.sent == FAN_FULL_SPEED)
-		err = send(EC_CMD_MODE, EC_MODE_NORMAL);
-	if (!err)
-		err = send_speed(fan.policy.speed);
+	err = controller_set_speed(fan.policy.speed);
 	if (!err)
 		fan.sent = fan.policy.speed;
 	return err;
@@ -273,7 +82,7 @@ static void one_round(struct work_struct *work)
 	if (!fan.policy.target || fan.closed)
 		return;
 	was_emergency = fan.policy.emergency;
-	now = take_sample();
+	now = controller_sample();
 	fan_policy_step(&fan.policy, &now);
 	if (fan.policy.emergency && !was_emergency)
 		pr_warn("full speed: %d C, %d rpm, sensor %s\n", now.celsius, now.rpm,
@@ -295,7 +104,7 @@ static int hold_speed(int rpm)
 		return -ESHUTDOWN;
 	if (!rpm)
 		return give_back();
-	if (!take_sample().sensor_ok)
+	if (!controller_sample().sensor_ok)
 		return -EIO;
 	fan_policy_hold(&fan.policy, rpm);
 	err = apply_policy();
@@ -320,7 +129,7 @@ static int fan_read(struct device *dev, enum hwmon_sensor_types type, u32 attr, 
 
 	switch (attr) {
 	case hwmon_fan_input:
-		err = read_rpm(&rpm);
+		err = controller_read_rpm(&rpm);
 		if (!err)
 			*value = rpm;
 		return err;
@@ -428,13 +237,13 @@ static int fan_probe(struct platform_device *pdev)
 	}
 	if (err)
 		return err;
-	err = start_clock_limits();
+	err = cpu_clock_start();
 	if (err)
 		return err;
 	fan.hwmon = hwmon_device_register_with_info(&pdev->dev, "ideapad_ec_fan", NULL, &fan_chip,
 						    heat_groups);
 	if (IS_ERR(fan.hwmon)) {
-		stop_clock_limits();
+		cpu_clock_stop();
 		return PTR_ERR(fan.hwmon);
 	}
 	return 0;
@@ -444,7 +253,7 @@ static void fan_remove(struct platform_device *pdev)
 {
 	hwmon_device_unregister(fan.hwmon);
 	let_go(true);
-	stop_clock_limits();
+	cpu_clock_stop();
 }
 
 static void fan_shutdown(struct platform_device *pdev)

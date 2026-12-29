@@ -41,5 +41,5 @@ package_ideactl-fan-dkms() {
     depends=('dkms')
     cd "${startdir}/../module" || return
     install -Dm644 -t "${pkgdir}/usr/src/ideactl-fan-${pkgver}" \
-        Makefile dkms.conf ideapad_ec_fan.c fan_policy.h
+        Makefile dkms.conf fan_main.c {controller,cpu_clock}.{c,h} fan_policy.h
 }
