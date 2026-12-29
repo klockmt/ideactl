@@ -276,7 +276,7 @@ mod open_block {
         );
         terminal.press(&["down"]);
         let frame = terminal.see("› ○ My automatic");
-        assert_shows(&frame, &["Your table sets the speed."]);
+        assert_shows(&frame, &["Your table sets the speed and stops"]);
         assert!(!frame.contains("Lenovo's own table"), "{frame}");
     }
 

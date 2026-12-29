@@ -61,6 +61,16 @@ mod cleaning {
     }
 
     #[test]
+    fn says_what_the_cleaning_needs_before_it_is_chosen() {
+        let laptop = laptop_with_module("curve", "1800", "normal");
+        let terminal = Terminal::show(&laptop);
+        terminal.see("Mode       My automatic");
+        terminal.press(&["4", "down", "down", "down", "down", "down"]);
+        terminal.see("›   Clean the dust");
+        terminal.see("Needs Lenovo automatic and a CPU below 70 °C.");
+    }
+
+    #[test]
     fn asks_inside_the_block_and_drops_the_choices_until_answered() {
         let laptop = fake_laptop();
         let terminal = open_fan(&laptop);
