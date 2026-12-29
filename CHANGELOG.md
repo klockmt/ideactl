@@ -18,7 +18,7 @@ Next version: 0.2.0.
 ### Changed
 
 - The panel is written in Rust: the program takes 10 MB instead of 153, and about 9 MB of memory
-  instead of 100. The screen and the keys are the same.
+  instead of 100.
 - The screen is laid out again: each block's choices sit in one list under their group names, the
   chosen one is highlighted across the whole row, and the note of the highlighted choice shows under
   the list. Battery charge, CPU temperature and fan speed have a meter. A cleaning question is asked
