@@ -29,7 +29,8 @@ const CHARGE_MODE_LABELS: Readonly<Record<string, string>> = {
   "Long Life": "Long Life: stops before full, best when always plugged in",
 };
 
-const FAN_SPEEDS: readonly number[] = [2200, 2500, 3000, 3500, 4000, 4500];
+// Not 1500: there the fan swings between 1400 and 1600.
+const FAN_SPEEDS: readonly number[] = [1000, 1200, 1800, 2200, 2500, 3000, 3500, 4000, 4500, 4700];
 
 const HEAT_CHOICES: readonly (readonly [HeatResponse, string])[] = [
   ["fan", "When hot: raise the fan"],

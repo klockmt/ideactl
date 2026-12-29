@@ -36,8 +36,8 @@ static void run(struct fan_policy *p, int rounds, int celsius)
 static void accepts_only_automatic_and_the_measured_range(void)
 {
 	EXPECT(fan_policy_accepts(0));
-	EXPECT(fan_policy_accepts(2200) && fan_policy_accepts(4500));
-	EXPECT(!fan_policy_accepts(2199) && !fan_policy_accepts(4501));
+	EXPECT(fan_policy_accepts(1000) && fan_policy_accepts(4700));
+	EXPECT(!fan_policy_accepts(999) && !fan_policy_accepts(4701));
 	EXPECT(!fan_policy_accepts(-1) && !fan_policy_accepts(100));
 }
 

@@ -9,7 +9,7 @@ Next version: 0.2.0.
 
 ### Added
 
-- Fan: hold a speed from 2200 to 4500 rpm on the IdeaPad Slim 3 15ARP10, with the optional
+- Fan: hold a speed from 1000 to 4700 rpm on the IdeaPad Slim 3 15ARP10, with the optional
   `ideactl-fan-dkms` kernel module.
 - Fan: choose what happens from 85 °C on, raise the fan or slow the CPU.
 

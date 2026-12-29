@@ -9,11 +9,15 @@
 #ifndef FAN_POLICY_H
 #define FAN_POLICY_H
 
-#define FAN_MIN_RPM		2200	/* the slowest speed of the automatic tables */
-#define FAN_MAX_RPM		4500	/* the fastest speed measured */
+/*
+ * Measured on the laptop: steady down to 800 rpm, uneven at 700, and at 600 the
+ * reading already fails now and then. Full power gives 4700.
+ */
+#define FAN_MIN_RPM		1000
+#define FAN_MAX_RPM		4700
 /*
  * Not a speed: all the power, whatever the tachometer says. The controller reads
- * a fan that barely turns as 7000 rpm, so asking it for 4500 would cut the power.
+ * a fan that barely turns as 7000 rpm, so asking it for 4700 would cut the power.
  */
 #define FAN_FULL_SPEED		10000
 

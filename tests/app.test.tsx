@@ -247,8 +247,8 @@ describe("held fan speed", () => {
       .put(`${MODULE}/name`, "ideapad_ec_fan\n")
       .put(`${MODULE}/fan1_input`, "2100\n")
       .put(`${MODULE}/fan1_target`, target)
-      .put(`${MODULE}/fan1_min`, "2200\n")
-      .put(`${MODULE}/fan1_max`, "4500\n")
+      .put(`${MODULE}/fan1_min`, "1000\n")
+      .put(`${MODULE}/fan1_max`, "4700\n")
       .put(`${MODULE}/heat_response`, "fan\n")
       .put(`${MODULE}/heat_state`, heatState);
     ports.commands.answer("pkexec", "");
@@ -264,10 +264,10 @@ describe("held fan speed", () => {
     expect(frame).toContain("› ● Automatic");
     expect(frame).toContain("● When hot: raise the fan");
     mockInput.pressArrow("down");
-    await see("› ○ 2200 rpm");
+    await see("› ○ 1000 rpm");
     mockInput.pressEnter();
-    await see("Fan held at 2200 rpm");
-    expect(ports.commands.calls).toContain(`pkexec ${FAN_HELPER} target 2200`);
+    await see("Fan held at 1000 rpm");
+    expect(ports.commands.calls).toContain(`pkexec ${FAN_HELPER} target 1000`);
   });
 
   test("shows the held speed and the reaction to heat", async () => {
