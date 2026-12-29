@@ -106,6 +106,30 @@ mod fan_control {
     }
 
     #[test]
+    fn a_click_on_the_speed_row_holds_the_speed_it_shows() {
+        let laptop = laptop_with_module("automatic", "0", "normal");
+        let terminal = Terminal::show(&laptop);
+        terminal.see("Mode       Lenovo automatic");
+        terminal.press(&["4", "down", "down", "down", "left", "left"]);
+        terminal.see("2200 rpm");
+        terminal.press(&["up", "up", "up"]);
+        terminal.see("› ● Lenovo automatic");
+        let frame = terminal.see("2200 rpm");
+        let row = frame
+            .lines()
+            .position(|line| line.contains("2200 rpm"))
+            .unwrap();
+        terminal.0.click(45, u16::try_from(row).unwrap());
+        terminal.see("Fan held at 2200 rpm");
+        assert!(
+            laptop
+                .commands
+                .calls()
+                .contains(&format!("pkexec {FAN_HELPER} target 2200"))
+        );
+    }
+
+    #[test]
     fn changes_the_table_and_uses_it_or_leaves_it_alone() {
         let laptop = laptop_with_module("automatic", "0", "normal");
         let terminal = Terminal::show(&laptop);
