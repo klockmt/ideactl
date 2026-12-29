@@ -8,6 +8,8 @@ const POLICY = join(import.meta.dir, "../helper/io.github.klockmt.ideactl.policy
 const FAN_MODE = "sys/bus/platform/devices/VPC2004:00/fan_mode";
 const TEMPERATURE = "sys/class/hwmon/hwmon5/temp1_input";
 const FAN_MODULE = "sys/class/hwmon/hwmon9";
+const SAVED_CURVE = "etc/ideactl/fan-curve";
+const TABLE = "1000:60:46 1800:70:48 2500:74:50 3300:78:52 4000:81:54 4700:84:56";
 
 /** Runs the real helper on a fake tree: it only accepts one when it is not root. */
 class FakeLaptop {
@@ -32,18 +34,25 @@ class FakeLaptop {
     await this.write(`${FAN_MODULE}/name`, "ideapad_ec_fan\n");
     await this.write(`${FAN_MODULE}/fan1_target`, "0\n");
     await this.write(`${FAN_MODULE}/heat_response`, "fan\n");
+    await this.write(`${FAN_MODULE}/mode`, "automatic\n");
+    await this.write(`${FAN_MODULE}/curve`, "the module's own\n");
   }
 
   async read(path: string): Promise<string> {
     return (await Bun.file(join(this.root, path)).text()).trim();
   }
 
+  has(path: string): Promise<boolean> {
+    return Bun.file(join(this.root, path)).exists();
+  }
+
   fanMode(): Promise<string> {
     return this.read(FAN_MODE);
   }
 
-  start(action: string, seconds = 1, environment: Record<string, string> = {}) {
-    return Bun.spawn([HELPER, ...action.split(" ")], {
+  start(action: string | readonly string[], seconds = 1, environment: Record<string, string> = {}) {
+    const words = typeof action === "string" ? action.split(" ") : action;
+    return Bun.spawn([HELPER, ...words], {
       env: { IDEACTL_FAKE_ROOT: this.root, IDEACTL_CLEAN_SECONDS: String(seconds), ...environment },
       stdin: "pipe",
       stdout: "pipe",
@@ -187,10 +196,12 @@ describe("ideactl-fan target and heat", () => {
 
   test("does not mix a held speed with the cleaning", async () => {
     await laptop.loadFanModule();
-    await laptop.write(`${FAN_MODULE}/fan1_target`, "3500\n");
-    expect((await endOf(laptop.start("clean")))[1]).toContain("set the fan to automatic first");
+    for (const mode of ["held", "curve"]) {
+      await laptop.write(`${FAN_MODULE}/mode`, `${mode}\n`);
+      expect((await endOf(laptop.start("clean")))[1]).toContain("Lenovo's automatic first");
+    }
     expect(await laptop.fanMode()).toBe("133");
-    await laptop.write(`${FAN_MODULE}/fan1_target`, "0\n");
+    await laptop.write(`${FAN_MODULE}/mode`, "automatic\n");
     const cleaning = laptop.start("clean", 60);
     await laptop.waitForMode("2");
     expect((await endOf(laptop.start("target 3500")))[1]).toContain("cleaning");
@@ -202,6 +213,61 @@ describe("ideactl-fan target and heat", () => {
     await laptop.loadFanModule();
     expect((await endOf(laptop.start("target 3500", 1, { DRY_RUN: "1" })))[0]).toBe(0);
     expect(await laptop.read(`${FAN_MODULE}/fan1_target`)).toBe("0");
+  });
+});
+
+describe("ideactl-fan curve", () => {
+  test("starts the user's automatic with the module's own table", async () => {
+    await laptop.loadFanModule();
+    expect((await endOf(laptop.start("curve")))[0]).toBe(0);
+    expect(await laptop.read(`${FAN_MODULE}/mode`)).toBe("curve");
+    expect(await laptop.read(`${FAN_MODULE}/curve`)).toBe("the module's own");
+  });
+
+  test("takes a table, starts it and brings both back when the module loads again", async () => {
+    await laptop.loadFanModule();
+    expect((await endOf(laptop.start(["curve", TABLE])))[0]).toBe(0);
+    expect(await laptop.read(`${FAN_MODULE}/curve`)).toBe(TABLE);
+    expect(await laptop.read(`${FAN_MODULE}/mode`)).toBe("curve");
+    expect(await laptop.read(SAVED_CURVE)).toBe(TABLE);
+    await laptop.loadFanModule();
+    expect((await endOf(laptop.start("restore")))[0]).toBe(0);
+    expect(await laptop.read(`${FAN_MODULE}/curve`)).toBe(TABLE);
+    expect(await laptop.read(`${FAN_MODULE}/mode`)).toBe("curve");
+  });
+
+  test("a held speed or Lenovo's automatic ends it for the next start too", async () => {
+    for (const rpm of ["3500", "0"]) {
+      await laptop.loadFanModule();
+      await endOf(laptop.start(["curve", TABLE]));
+      await endOf(laptop.start(`target ${rpm}`));
+      await laptop.loadFanModule();
+      expect((await endOf(laptop.start("restore")))[0]).toBe(0);
+      expect(await laptop.read(`${FAN_MODULE}/mode`)).toBe("automatic");
+      expect(await laptop.read(`${FAN_MODULE}/curve`)).toBe(TABLE);
+    }
+  });
+
+  test("restores nothing when nothing was chosen", async () => {
+    await laptop.loadFanModule();
+    expect((await endOf(laptop.start("restore")))[0]).toBe(0);
+    expect(await laptop.read(`${FAN_MODULE}/mode`)).toBe("automatic");
+  });
+
+  test("refuses what is not a table, and saves nothing", async () => {
+    await laptop.loadFanModule();
+    for (const table of ["", "$(id)", "1000:65:46;id", "../../etc/passwd", "1".repeat(200)]) {
+      expect((await endOf(laptop.start(["curve", table])))[1]).toContain("usage");
+    }
+    expect(await laptop.read(`${FAN_MODULE}/mode`)).toBe("automatic");
+    expect(await laptop.has(SAVED_CURVE)).toBe(false);
+  });
+
+  test("changes nothing under DRY_RUN=1", async () => {
+    await laptop.loadFanModule();
+    expect((await endOf(laptop.start(["curve", TABLE], 1, { DRY_RUN: "1" })))[0]).toBe(0);
+    expect(await laptop.read(`${FAN_MODULE}/mode`)).toBe("automatic");
+    expect(await laptop.has(SAVED_CURVE)).toBe(false);
   });
 });
 

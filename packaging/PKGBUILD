@@ -32,6 +32,7 @@ package_ideactl() {
     install -Dm755 dist/ideactl "${pkgdir}/usr/bin/ideactl"
     install -Dm755 helper/ideactl-fan "${pkgdir}/usr/lib/ideactl/ideactl-fan"
     install -Dm644 -t "${pkgdir}/usr/share/polkit-1/actions" helper/io.github.klockmt.ideactl.policy
+    install -Dm644 -t "${pkgdir}/usr/lib/udev/rules.d" helper/90-ideactl-fan.rules
 }
 
 package_ideactl-fan-dkms() {
