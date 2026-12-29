@@ -5,15 +5,15 @@ look, change what you need, close it. Nothing stays running.
 
 ```
  ideactl  IdeaPad Slim 3 15ARP10
-╭─ › 1 Performance ────────────────────╮╭─ 3 Battery ──────────────────────────╮
-│ Profile    Gaming-mode               ││ Charge     ████████ 97 %             │
-│ CPU        █████░░░ 63 °C, 4.6 GHz   ││ State      Full                      │
-│ Graphics   58 °C                     ││ Capacity   101 %, 50.7 of 50.0 Wh    │
-│ Power      11.4 W                    ││ Cycles     64                        │
-│ Limits     54 W peak, 35 W, 90 °C    ││ Mode       Fast                      │
-╰──────────────────────────────────────╯╰──────────────────────────────────────╯
+┏━ 1 Performance ━━━━━━━━━━━━━━━━━━━━━━┓╭─ 3 Battery ──────────────────────────╮
+┃ Profile    Gaming-mode               ┃│ Charge     ━━━━━━━━ 96 %             │
+┃ CPU        ━━━━━─── 64 °C, 4.7 GHz   ┃│ State      Full                      │
+┃ Graphics   61 °C                     ┃│ Capacity   101 %, 50.7 of 50.0 Wh    │
+┃ Power      13.2 W                    ┃│ Cycles     64                        │
+┃ Limits     54 W peak, 35 W, 90 °C    ┃│ Mode       Fast                      │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛╰──────────────────────────────────────╯
 ╭─ 2 Health ───────────────────────────╮╭─ 4 Fan ──────────────────────────────╮
-│ Battery    OK, 101 %                 ││ Speed      ███░░░░░ 1800 rpm         │
+│ Battery    OK, 101 %                 ││ Speed      ━━━───── 1800 rpm         │
 │ Disk       OK, 20 % worn             ││ Mode       My automatic, 1800 rpm    │
 ╰──────────────────────────────────────╯╰──────────────────────────────────────╯
                                         ╭─ 5 Firmware ─────────────────────────╮

@@ -20,12 +20,18 @@ Next version: 0.2.0.
 - The panel is written in Rust: the program takes 10 MB instead of 153, and about 9 MB of memory
   instead of 100.
 - The screen is laid out again: each block's choices sit in one list under their group names, the
-  chosen one is highlighted across the whole row, and the note of the highlighted choice shows under
-  the list. Battery charge, CPU temperature and fan speed have a meter. A cleaning question is asked
-  inside the Fan block, and the keys that work are listed at the bottom.
-- Fan: the hold speed is one row; Left and Right pick the speed and Enter holds it.
+  chosen row is in the accent across its whole width, and the note of the highlighted choice shows
+  under the list. Labels are muted; only values carry the color.
+- Battery charge, CPU temperature and fan speed have a meter, drawn as thin rules, filled in the
+  accent. The selected block has a heavy border.
+- A cleaning question is asked inside the Fan block, and the keys that work are listed at the bottom.
+  The arrows are drawn as glyphs, and the table's keys fit one row at 80 columns, so `Enter applies`
+  replaces `Enter saves and uses it`.
+- Fan: the hold speed is one row, `← 3000 rpm →`; Left and Right pick the speed and Enter holds it.
 - Fan: the table editor lines its columns under their headers, brackets the value being changed, and
-  marks the level the fan is on now.
+  marks the level the fan follows with `● in use`.
+- Fan: the group of modes is named Follow. The table's title says change, like its button.
+- Battery: the open block shows the charge mode once, as its choice.
 
 ### Fixed
 
