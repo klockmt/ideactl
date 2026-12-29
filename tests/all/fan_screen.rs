@@ -201,6 +201,18 @@ mod fan_control {
     }
 
     #[test]
+    fn the_in_use_mark_shows_in_a_50_column_panel() {
+        let laptop = laptop_with_module("curve", "1800", "normal");
+        let terminal = Terminal::show_in(&laptop, 50, 24);
+        terminal.see("My automatic, 1800 rpm");
+        terminal.press(&["4", "down", "enter"]);
+        terminal.see("Fan: change my automatic");
+        let frame = terminal.see("in use");
+        let row = frame.lines().find(|line| line.contains("in use")).unwrap();
+        assert!(row.contains("● in use"), "{row}");
+    }
+
+    #[test]
     fn marks_the_level_the_table_asks_for_not_the_one_measured() {
         let laptop = laptop_with_module("curve", "2200", "normal");
         laptop.files.put(
